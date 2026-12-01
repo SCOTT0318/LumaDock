@@ -1,14 +1,28 @@
 # LumaDock
 
-[**Windows 설치 파일 다운로드 · 1.0.3**](https://github.com/SCOTT0318/LumaDock/releases/download/v1.0.3/LumaDock-1.0.3.exe)
+[**macOS 설치 파일 다운로드 · 1.0.3**](https://github.com/SCOTT0318/LumaDock/releases/download/macos-v1.0.3/LumaDock-1.0.3-macOS-universal.dmg) · [**Windows 설치 파일 다운로드 · 1.0.3**](https://github.com/SCOTT0318/LumaDock/releases/download/v1.0.3/LumaDock-1.0.3.exe)
 
-[릴리스 설명](https://github.com/SCOTT0318/LumaDock/releases/tag/v1.0.3) · [SHA-256 체크섬](https://github.com/SCOTT0318/LumaDock/releases/download/v1.0.3/SHA256SUMS.txt)
+[macOS 릴리스 설명](https://github.com/SCOTT0318/LumaDock/releases/tag/macos-v1.0.3) · [Mac SHA-256](https://github.com/SCOTT0318/LumaDock/releases/download/macos-v1.0.3/SHA256SUMS-macOS.txt) · [Windows 릴리스 설명](https://github.com/SCOTT0318/LumaDock/releases/tag/v1.0.3) · [Windows SHA-256](https://github.com/SCOTT0318/LumaDock/releases/download/v1.0.3/SHA256SUMS.txt)
 
-Windows 모니터 밝기·명암 제어와 바탕화면 위젯.
+Mac과 Windows에서 모니터 밝기·명암을 제어하는 메뉴 막대·트레이 앱과 바탕화면 위젯.
 
 현재 버전: **1.0.3**
 
-## 설치
+## Mac 설치와 사용
+
+macOS 13 Ventura 이상에서 Apple Silicon·Intel 공용 DMG를 열고 **LumaDock**을 **Applications** 폴더로 드래그합니다. 이 빌드는 Apple 공증을 받지 않았습니다. 처음 실행할 때 차단되면 [Mac 릴리스 설명](docs/releases/macos-v1.0.3.md)의 설치 안내를 확인하세요.
+
+메뉴 막대 아이콘을 클릭하면 전체·개별 밝기 팝업이 열립니다. 보조 클릭으로 본창과 설정을 열 수 있습니다. **Control + Option + ↑/↓** 단축키, 모니터별 이름·식별, 로그인 시 실행, 위젯과 업데이트 확인을 지원합니다. 외장 모니터의 DDC/CI를 켜세요. macOS에서 조회할 수 있는 제어 항목만 표시합니다. 설정에서 내장 화면 밝기 연동을 켜면 macOS 밝기 키 등으로 바뀐 내장 화면 밝기 차이를 대상 외장 모니터에도 적용합니다. HDMI 드라이버 신호 복구는 Windows용 기능입니다.
+
+![macOS용 LumaDock의 모니터 제어 화면](docs/images/macos.png)
+
+Mac에서 Xcode(또는 Intel·Apple Silicon 런타임을 포함한 Command Line Tools)를 설치한 후 다음 명령으로 유니버설 앱을 빌드하고 검사합니다. 디스크 이미지와 SHA-256 체크섬은 `artifacts/macOS/`에 생성됩니다.
+
+```sh
+bash macOS/build.sh
+```
+
+## Windows 설치
 
 [1.0.3 릴리스](https://github.com/SCOTT0318/LumaDock/releases/tag/v1.0.3)에서 `LumaDock-1.0.3.exe`를 내려받아 실행합니다. 처음 업데이트할 때는 트레이 메뉴의 **종료**로 기존 앱을 닫으세요.
 
@@ -20,7 +34,7 @@ Windows 모니터 밝기·명암 제어와 바탕화면 위젯.
 
 설치 프로그램은 관리자 권한을 요청합니다. 설치 후 앱은 일반 사용자 권한으로 실행됩니다. Windows 10/11, .NET Framework 4.8 이상이 필요합니다.
 
-## 사용
+## Windows 사용
 
 왼쪽에서 모니터를 선택하고 슬라이더를 조절합니다. 밝기·명암을 기본으로, 모니터가 지원하는 볼륨·입력·색상 프리셋·RGB·선명도 항목이 추가됩니다. 입력·프리셋은 **적용**을 눌러 변경합니다.
 
@@ -60,7 +74,7 @@ HDMI 제어·실패·복구 요청은 `%LocalAppData%\LumaDock\display.log`에 �
 
 ![위젯 설정](docs/images/widget-settings.png)
 
-## 빌드
+## Windows 빌드
 
 ```powershell
 .\build.ps1
