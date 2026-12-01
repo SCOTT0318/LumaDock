@@ -1,0 +1,34 @@
+name: Windows build
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build and test the app
+        run: .\build.ps1 -Test
+      - name: Build and test the installer
+        run: |
+          .\installer\BootstrapCompiler.ps1
+          .\build-installer.ps1 -Test
+      - name: Render demo screens
+        run: |
+          $app = Start-Process .\bin\LumaDock.exe -ArgumentList '--render-demo artifacts\preview' -PassThru -Wait
+          if ($app.ExitCode -ne 0) { throw "Demo rendering failed." }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: LumaDock-Windows
+          path: |
+            artifacts/LumaDock-*.exe
+            artifacts/preview/*.png
+            artifacts/*tests.txt
+          if-no-files-found: error
+          retention-days: 5
