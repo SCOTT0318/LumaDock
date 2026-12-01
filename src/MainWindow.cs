@@ -52,10 +52,11 @@ namespace MonitorControl
             Title = "LumaDock" + (demo ? " · 데모" : "");
             Width = 1160; Height = 820; MinWidth = 980; MinHeight = 700;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            Background = Brush("#0E141B");
+            Background = GlassTheme.Canvas;
             FontFamily = new FontFamily("Segoe UI, Malgun Gothic");
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("MonitorControl.MainView.xaml"))
                 view = (Grid)XamlReader.Load(stream);
+            GlassTheme.Install(view.Resources);
             Content = view;
             widgets = new WidgetManager(this, service, view.Resources, RefreshAsync, SetStatus, !demo && String.IsNullOrEmpty(previewDirectory));
             service.HdmiSafeMode = widgets.Settings.HdmiSafeMode;
@@ -67,7 +68,7 @@ namespace MonitorControl
             flyout = new BrightnessFlyout(service, view.Resources, SetStatus, RefreshAsync, ShowWindow, ShowDisplaySettings);
             service.FeatureChanged += OnFeatureChanged;
             service.FeatureChanging += OnFeatureChanging;
-            AppIdentity.Hook(this, ShowWindow); AppIdentity.DarkTitlebar(this);
+            AppIdentity.Hook(this, ShowWindow); GlassTheme.Attach(this);
             Element<Button>("RefreshButton").Click += async delegate { await RefreshAsync(); };
             Element<Button>("TrayButton").Click += delegate { Hide(); };
             Element<Button>("WidgetButton").Click += delegate { widgets.ShowManager(selected); };
@@ -115,7 +116,7 @@ namespace MonitorControl
         }
 
         private T Element<T>(string name) where T : FrameworkElement { return (T)view.FindName(name); }
-        internal static SolidColorBrush Brush(string hex) { return (SolidColorBrush)new BrushConverter().ConvertFromString(hex); }
+        internal static SolidColorBrush Brush(string hex) { return GlassTheme.Ink(hex); }
         internal static TextBlock Text(string text, double size, string color)
         { return new TextBlock { Text = text, FontSize = size, Foreground = Brush(color) }; }
         private void SetStatus(string value) { Element<TextBlock>("StatusText").Text = value; }
@@ -191,7 +192,7 @@ namespace MonitorControl
                 contents.Children.Add(name);
                 contents.Children.Add(new TextBlock { Text = device.Display + "  ·  " + device.PositionLabel, Foreground = Brush("#8A9EAD"), FontSize = 10, Margin = new Thickness(0, 6, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis });
                 var button = new Button { Content = contents, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(15), Margin = new Thickness(0, 0, 0, 10),
-                    Background = Brush(active ? "#203630" : "#1B242E"), BorderBrush = Brush(active ? "#65B6A6" : "#2B3744"), ToolTip = device.Name + " · " + device.Resolution };
+                    Background = active ? GlassTheme.Selected : GlassTheme.Surface, BorderBrush = active ? GlassTheme.Accent : GlassTheme.Edge, ToolTip = device.Name + " · " + device.Resolution };
                 AutomationProperties.SetName(button, device.Name + " 모니터 선택");
                 button.Click += delegate {
                     SelectMonitor(device);
@@ -271,14 +272,22 @@ namespace MonitorControl
             var stack = new StackPanel();
             var heading = Text(title, 13, "#B7D1D6"); heading.FontWeight = FontWeights.SemiBold; stack.Children.Add(heading);
             var body = Text(description, 11, "#8EA6B4"); body.TextWrapping = TextWrapping.Wrap; body.LineHeight = 20; body.Margin = new Thickness(0, 8, 0, 0); stack.Children.Add(body);
-            return new Border { Child = stack, Background = Brush("#18232B"), BorderBrush = Brush("#2A3B46"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(compact ? 17 : 26), Margin = new Thickness(0, 5, 0, 14) };
+            return new Border { Child = stack, Background = GlassTheme.Surface, BorderBrush = GlassTheme.Edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(compact ? 17 : 26), Margin = new Thickness(0, 5, 0, 14) };
         }
 
         private void SetupTray()
         {
             trayIcon = AppIdentity.LoadIcon();
             tray = new Forms.NotifyIcon { Icon = trayIcon, Text = "LumaDock" + (demo ? " (Demo)" : ""), Visible = String.IsNullOrEmpty(previewDirectory) };
-            var menu = new Forms.ContextMenuStrip { BackColor = System.Drawing.Color.FromArgb(23, 34, 45), ForeColor = System.Drawing.Color.FromArgb(232, 242, 248), Renderer = new Forms.ToolStripProfessionalRenderer(new TrayColors()) };
+            var menu = new Forms.ContextMenuStrip();
+            var renderer = new Forms.ToolStripProfessionalRenderer(new TrayColors());
+            var systemRenderer = new Forms.ToolStripSystemRenderer();
+            menu.Opening += delegate {
+                bool contrast = SystemParameters.HighContrast;
+                menu.BackColor = contrast ? System.Drawing.SystemColors.Menu : System.Drawing.Color.FromArgb(26, 44, 55);
+                menu.ForeColor = contrast ? System.Drawing.SystemColors.MenuText : System.Drawing.Color.FromArgb(232, 242, 248);
+                menu.Renderer = contrast ? (Forms.ToolStripRenderer)systemRenderer : renderer;
+            };
             menu.Items.Add("LumaDock 열기", null, delegate { ShowWindow(); });
             menu.Items.Add("밝기", null, delegate { ToggleBrightnessFlyout(); });
             menu.Items.Add("설정", null, delegate { ShowDisplaySettings(); });
@@ -297,7 +306,7 @@ namespace MonitorControl
 
         private sealed class TrayColors : Forms.ProfessionalColorTable
         {
-            public override System.Drawing.Color ToolStripDropDownBackground { get { return System.Drawing.Color.FromArgb(23, 34, 45); } }
+            public override System.Drawing.Color ToolStripDropDownBackground { get { return System.Drawing.Color.FromArgb(26, 44, 55); } }
             public override System.Drawing.Color ImageMarginGradientBegin { get { return ToolStripDropDownBackground; } }
             public override System.Drawing.Color ImageMarginGradientMiddle { get { return ToolStripDropDownBackground; } }
             public override System.Drawing.Color ImageMarginGradientEnd { get { return ToolStripDropDownBackground; } }
@@ -564,7 +573,7 @@ namespace MonitorControl
             service = monitorService; device = monitor; feature = control; report = status; refresh = rescan;
             onUserChange = userChange;
             light = lightTheme;
-            Background = MainWindow.Brush(light ? "#E7F0F2" : "#18232E"); BorderBrush = MainWindow.Brush(light ? "#CCDEE2" : "#2D3D49"); BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(compact ? 11 : 14);
+            Background = light ? GlassTheme.LightSurface : GlassTheme.Surface; BorderBrush = light ? GlassTheme.LightEdge : GlassTheme.Edge; BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(compact ? 11 : 14);
             Padding = compact ? new Thickness(14, 11, 14, 10) : new Thickness(23, 19, 23, 17); Margin = new Thickness(0, 0, 0, compact ? 8 : 12);
             var layout = new Grid(); Child = layout;
             layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });

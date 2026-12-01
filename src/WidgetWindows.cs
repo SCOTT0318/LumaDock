@@ -10,7 +10,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
@@ -196,6 +195,7 @@ namespace MonitorControl
         private readonly List<FeatureRow> rows = new List<FeatureRow>();
         private readonly StackPanel body;
         private readonly Border card;
+        private readonly GlassTheme.WindowBackdrop backdrop;
         private readonly TextBlock title, subtitle, footnote;
         private readonly Button pin, more, close;
         private readonly Grid header;
@@ -206,12 +206,11 @@ namespace MonitorControl
         {
             service = monitorService; Placement = placement; refresh = rescan; report = status; changed = onChanged; remove = onRemove; configure = settings;
             Title = "LumaDock 위젯 · " + placement.MonitorName; Width = 364; SizeToContent = SizeToContent.Height;
-            WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true; Background = Brushes.Transparent;
+            WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; backdrop = GlassTheme.Attach(this);
             ShowInTaskbar = false; ShowActivated = false; Topmost = placement.AlwaysOnTop;
             Resources.MergedDictionaries.Add(styles); Icon = AppIdentity.WindowIcon();
-            card = new Border { CornerRadius = new CornerRadius(19), Padding = new Thickness(17), Margin = new Thickness(9), BorderThickness = new Thickness(1),
-                Effect = new DropShadowEffect { BlurRadius = 18, ShadowDepth = 3, Opacity = 0.28, Color = Colors.Black } };
-            var canvas = new Grid { Background = Brushes.Transparent }; canvas.Children.Add(card); Content = canvas;
+            card = new Border { CornerRadius = new CornerRadius(19), Padding = new Thickness(17), BorderThickness = new Thickness(1) };
+            Content = card;
             var layout = new StackPanel(); card.Child = layout;
             header = new Grid { Background = Brushes.Transparent, Margin = new Thickness(2, 0, 0, 12), Cursor = Cursors.SizeAll };
             header.ColumnDefinitions.Add(new ColumnDefinition()); header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -259,7 +258,8 @@ namespace MonitorControl
         private void ApplyTheme()
         {
             bool light = Placement.Theme == "light";
-            card.Background = MainWindow.Brush(light ? "#F2F7F8" : "#111E29"); card.BorderBrush = MainWindow.Brush(light ? "#D1DEE4" : "#34505B");
+            backdrop.SetLight(light);
+            card.Background = light ? GlassTheme.LightCanvas : GlassTheme.Canvas; card.BorderBrush = light ? GlassTheme.LightEdge : GlassTheme.Edge;
             title.Foreground = MainWindow.Brush(light ? "#142D38" : "#EDF6FA");
             subtitle.Foreground = MainWindow.Brush(light ? "#557483" : "#86A5B6"); footnote.Foreground = subtitle.Foreground;
             pin.Foreground = MainWindow.Brush(Placement.AlwaysOnTop ? (light ? "#177F6D" : "#8CE8D3") : "#8198A8");

@@ -182,17 +182,17 @@ namespace MonitorControl
             if (disposed || dialog != null) return;
             var window = new Window { Title = "업데이트 · LumaDock", Width = 520, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
                 WindowStartupLocation = owner.IsVisible ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
-                Background = Color("#0E171F"), Foreground = Color("#E7F1F6"), FontFamily = new FontFamily("Segoe UI, Malgun Gothic"), Icon = AppIdentity.WindowIcon() };
+                Background = GlassTheme.Canvas, Foreground = Color("#E7F1F6"), FontFamily = new FontFamily("Segoe UI, Malgun Gothic"), Icon = AppIdentity.WindowIcon() };
             if (owner.IsVisible) window.Owner = owner;
-            AppIdentity.DarkTitlebar(window);
+            GlassTheme.Attach(window);
             var content = owner.Content as FrameworkElement; if (content != null) window.Resources.MergedDictionaries.Add(content.Resources);
             dialog = window;
-            var root = new StackPanel { Margin = new Thickness(28) }; window.Content = root;
+            var root = new StackPanel { Margin = new Thickness(28) }; window.Content = new Border { Background = GlassTheme.Canvas, Child = root };
             var title = Label("업데이트", 24, "#EBF4F8"); title.FontWeight = FontWeights.SemiBold; root.Children.Add(title);
             var versions = Label("현재 " + UpdateProtocol.VersionText(CurrentVersion) + (release == null ? "" : "    →    " + UpdateProtocol.VersionText(release.Version)), 13, "#8CE8D3");
             versions.Margin = new Thickness(0, 17, 0, 16); root.Children.Add(versions);
             var state = Label(message, 12, "#A8BFCD"); state.TextWrapping = TextWrapping.Wrap; state.LineHeight = 21; root.Children.Add(state);
-            var progress = new ProgressBar { Height = 5, Minimum = 0, Maximum = 100, Foreground = Color("#8CE8D3"), Background = Color("#293B47"), BorderThickness = new Thickness(0), Margin = new Thickness(0, 18, 0, 0), Visibility = Visibility.Collapsed };
+            var progress = new ProgressBar { Height = 5, Minimum = 0, Maximum = 100, Foreground = Color("#8CE8D3"), Background = GlassTheme.Field, BorderThickness = new Thickness(0), Margin = new Thickness(0, 18, 0, 0), Visibility = Visibility.Collapsed };
             root.Children.Add(progress);
             var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 25, 0, 0) }; root.Children.Add(actions);
             var cancel = new Button { Content = "닫기", Padding = new Thickness(15, 9, 15, 9) }; actions.Children.Add(cancel);
@@ -344,7 +344,7 @@ namespace MonitorControl
             var win32 = ex as Win32Exception; if (win32 != null && win32.NativeErrorCode == 1223) return "설치가 취소되었습니다.";
             return ex.Message;
         }
-        private static SolidColorBrush Color(string value) { return (SolidColorBrush)new BrushConverter().ConvertFromString(value); }
+        private static SolidColorBrush Color(string value) { return GlassTheme.Ink(value); }
         private static TextBlock Label(string text, double size, string color) { return new TextBlock { Text = text, FontSize = size, Foreground = Color(color) }; }
         public void Dispose() { if (disposed) return; disposed = true; lifetime.Cancel(); if (dialog != null) dialog.Close(); lifetime.Dispose(); }
     }

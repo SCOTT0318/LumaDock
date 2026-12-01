@@ -5,7 +5,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Interop;
-using System.Windows.Markup;
 using System.Windows.Media;
 using Forms = System.Windows.Forms;
 
@@ -20,7 +19,6 @@ namespace MonitorControl
         private readonly TextBlock title, formCaption, featureHint, listCount, message;
         private readonly StackPanel widgetList;
         private readonly ScrollViewer settingsScroll;
-        private readonly Style checkStyle;
         private WidgetPlacement editing;
         private string formMonitorId;
         private string preferredId;
@@ -34,20 +32,19 @@ namespace MonitorControl
             Title = "위젯 · LumaDock";
             Width = 660; Height = 790; MinWidth = 590; MinHeight = 660;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            Background = Color("#0E171F"); Foreground = Color("#E7F1F6");
+            Background = GlassTheme.Canvas; Foreground = Color("#E7F1F6");
             FontFamily = new FontFamily("Segoe UI, Malgun Gothic");
             Icon = AppIdentity.WindowIcon();
-            AppIdentity.DarkTitlebar(this);
+            GlassTheme.Attach(this);
             Resources.MergedDictionaries.Add(styles);
-            checkStyle = CreateCheckStyle();
 
-            var root = new Grid { Background = Color("#0E171F") };
+            var root = new Grid { Background = GlassTheme.Canvas };
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition());
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             Content = root;
 
-            var header = new Border { Padding = new Thickness(28, 25, 28, 22), BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = Color("#293B47"), Background = Color("#121F29") };
+            var header = new Border { Padding = new Thickness(28, 25, 28, 22), BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = GlassTheme.Edge, Background = GlassTheme.Chrome };
             var headerContent = new Grid(); header.Child = headerContent;
             headerContent.ColumnDefinitions.Add(new ColumnDefinition());
             headerContent.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -86,7 +83,7 @@ namespace MonitorControl
             }
             for (int i = 0; i < controlChecks.Length; i++)
             {
-                var choice = new Border { Background = Color("#182833"), CornerRadius = new CornerRadius(9), BorderBrush = Color("#314754"), BorderThickness = new Thickness(1), Padding = new Thickness(13, 13, 8, 13), Margin = new Thickness(0, 0, i < 2 ? 8 : 0, 0), Child = controlChecks[i] };
+                var choice = new Border { Background = GlassTheme.Surface, CornerRadius = new CornerRadius(9), BorderBrush = GlassTheme.Edge, BorderThickness = new Thickness(1), Padding = new Thickness(13, 13, 8, 13), Margin = new Thickness(0, 0, i < 2 ? 8 : 0, 0), Child = controlChecks[i] };
                 Grid.SetColumn(choice, i); controls.Children.Add(choice);
             }
             body.Children.Add(controls);
@@ -108,7 +105,7 @@ namespace MonitorControl
             onTop = Check("항상 위에 표시", "항상 위에 표시"); onTop.Margin = new Thickness(0, 10, 0, 11); behavior.Children.Add(onTop);
             locked = Check("위치 잠금", "위치 잠금"); behavior.Children.Add(locked); appearance.Children.Add(behavior); body.Children.Add(appearance);
 
-            var divider = new Border { Height = 1, Background = Color("#2A3E4B"), Margin = new Thickness(0, 2, 0, 21) }; body.Children.Add(divider);
+            var divider = new Border { Height = 1, Background = GlassTheme.Edge, Margin = new Thickness(0, 2, 0, 21) }; body.Children.Add(divider);
             var listHeader = new Grid { Margin = new Thickness(0, 0, 0, 12) };
             listHeader.ColumnDefinitions.Add(new ColumnDefinition()); listHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var placedTitle = Label("배치한 위젯", 13, "#CADDE8"); placedTitle.FontWeight = FontWeights.SemiBold; listHeader.Children.Add(placedTitle);
@@ -119,7 +116,7 @@ namespace MonitorControl
             restore.Unchecked += delegate { manager.Settings.RestoreWidgets = false; manager.Save(); };
             body.Children.Add(restore);
 
-            var footer = new Border { Padding = new Thickness(28, 16, 28, 19), BorderBrush = Color("#2A3D49"), BorderThickness = new Thickness(0, 1, 0, 0), Background = Color("#121F29") };
+            var footer = new Border { Padding = new Thickness(28, 16, 28, 19), BorderBrush = GlassTheme.Edge, BorderThickness = new Thickness(0, 1, 0, 0), Background = GlassTheme.Chrome };
             Grid.SetRow(footer, 2); root.Children.Add(footer);
             var footerLayout = new Grid(); footerLayout.ColumnDefinitions.Add(new ColumnDefinition()); footerLayout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); footer.Child = footerLayout;
             message = Label("", 10, "#8BA5B7"); message.TextWrapping = TextWrapping.Wrap; message.VerticalAlignment = VerticalAlignment.Center; message.Margin = new Thickness(0, 0, 14, 0); footerLayout.Children.Add(message);
@@ -147,32 +144,14 @@ namespace MonitorControl
 
         private CheckBox Check(string text, string automationName)
         {
-            var check = new CheckBox { Content = text, Style = checkStyle, FontSize = 11, VerticalContentAlignment = VerticalAlignment.Center };
+            var check = new CheckBox { Content = text, FontSize = 11, VerticalContentAlignment = VerticalAlignment.Center };
             AutomationProperties.SetName(check, automationName); return check;
-        }
-
-        private static Style CreateCheckStyle()
-        {
-            return (Style)XamlReader.Parse(@"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='CheckBox'>
-                <Setter Property='Foreground' Value='#C4D8E4'/><Setter Property='Cursor' Value='Hand'/>
-                <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='CheckBox'>
-                    <Border Background='Transparent'><Grid><Grid.ColumnDefinitions><ColumnDefinition Width='17'/><ColumnDefinition Width='*'/></Grid.ColumnDefinitions>
-                    <Border x:Name='Box' Width='16' Height='16' Background='#10212B' BorderBrush='#526E7E' BorderThickness='1' CornerRadius='4' VerticalAlignment='Center'>
-                        <Path x:Name='Tick' Data='M 3,7 L 6,10 L 12,3' Stroke='#163831' StrokeThickness='1.8' Visibility='Collapsed'/>
-                    </Border><ContentPresenter Grid.Column='1' Margin='9,0,0,0' VerticalAlignment='Center'/></Grid></Border>
-                    <ControlTemplate.Triggers>
-                    <Trigger Property='IsChecked' Value='True'><Setter TargetName='Box' Property='Background' Value='#8CE8D3'/><Setter TargetName='Box' Property='BorderBrush' Value='#8CE8D3'/><Setter TargetName='Tick' Property='Visibility' Value='Visible'/></Trigger>
-                    <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Box' Property='BorderBrush' Value='#A1EBD8'/></Trigger>
-                    <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Box' Property='BorderThickness' Value='2'/></Trigger>
-                    <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.35'/></Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate></Setter.Value></Setter></Style>");
         }
 
         private static Button ThemeButton(string text, string swatch)
         {
             var line = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-            line.Children.Add(new Border { Width = 16, Height = 13, Background = Color(swatch), BorderBrush = Color("#55717F"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3), Margin = new Thickness(0, 0, 7, 0) });
+            line.Children.Add(new Border { Width = 16, Height = 13, Background = Color(swatch), BorderBrush = GlassTheme.Edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3), Margin = new Thickness(0, 0, 7, 0) });
             line.Children.Add(Label(text, 11, "#D0E2EC"));
             var button = new Button { Content = line, Padding = new Thickness(9, 10, 9, 10) }; AutomationProperties.SetName(button, text + " 테마"); return button;
         }
@@ -180,8 +159,8 @@ namespace MonitorControl
         private void SetTheme(string value)
         {
             theme = value == "light" ? "light" : "dark";
-            darkTheme.Background = Color(theme == "dark" ? "#20443E" : "#182833"); darkTheme.BorderBrush = Color(theme == "dark" ? "#73CBB6" : "#354B58");
-            lightTheme.Background = Color(theme == "light" ? "#20443E" : "#182833"); lightTheme.BorderBrush = Color(theme == "light" ? "#73CBB6" : "#354B58");
+            darkTheme.Background = theme == "dark" ? GlassTheme.Selected : GlassTheme.Surface; darkTheme.BorderBrush = theme == "dark" ? GlassTheme.Accent : GlassTheme.Edge;
+            lightTheme.Background = theme == "light" ? GlassTheme.Selected : GlassTheme.Surface; lightTheme.BorderBrush = theme == "light" ? GlassTheme.Accent : GlassTheme.Edge;
         }
 
         internal void RefreshMonitors()
@@ -346,7 +325,7 @@ namespace MonitorControl
             {
                 var empty = Label("배치한 위젯이 없습니다.", 11, "#8FAABB");
                 empty.LineHeight = 20; empty.TextWrapping = TextWrapping.Wrap;
-                widgetList.Children.Add(new Border { Background = Color("#14232D"), BorderBrush = Color("#2D424F"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(16), Child = empty });
+                widgetList.Children.Add(new Border { Background = GlassTheme.Surface, BorderBrush = GlassTheme.Edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(16), Child = empty });
             }
             foreach (var placement in manager.Settings.Widgets.ToList())
             {
@@ -367,7 +346,7 @@ namespace MonitorControl
                 var quickLock = QuickOption(placement, true); quickLock.Margin = new Thickness(0, 0, 22, 0); quickOptions.Children.Add(quickLock);
                 quickOptions.Children.Add(QuickOption(placement, false));
                 bool selected = editing != null && editing.Id == placement.Id;
-                widgetList.Children.Add(new Border { Background = Color(selected ? "#19352F" : "#172731"), BorderBrush = Color(selected ? "#5B9E8D" : "#2C424E"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(14), Margin = new Thickness(0, 0, 0, 8), Child = item });
+                widgetList.Children.Add(new Border { Background = selected ? GlassTheme.Selected : GlassTheme.Surface, BorderBrush = selected ? GlassTheme.Accent : GlassTheme.Edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(14), Margin = new Thickness(0, 0, 0, 8), Child = item });
             }
             UpdateSaveButton();
         }

@@ -37,14 +37,6 @@ namespace MonitorControl
                 });
             };
         }
-        internal static void DarkTitlebar(Window window)
-        {
-            window.SourceInitialized += delegate {
-                int enabled = 1; IntPtr handle = new WindowInteropHelper(window).Handle;
-                if (DwmSetWindowAttribute(handle, 20, ref enabled, 4) != 0) DwmSetWindowAttribute(handle, 19, ref enabled, 4);
-            };
-        }
-        [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterWindowMessage(string value);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindow(string className, string title);
         [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);

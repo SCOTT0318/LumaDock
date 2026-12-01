@@ -33,9 +33,10 @@ namespace MonitorControl
             allTimer.Tick += delegate { allTimer.Stop(); ApplyAllBrightness(); };
             Title = "LumaDock 밝기"; Width = 390; SizeToContent = SizeToContent.Height; MaxHeight = Math.Max(300, SystemParameters.WorkArea.Height - 30);
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true;
-            Background = MainWindow.Brush("#111E29"); Foreground = MainWindow.Brush("#EDF6FA"); Icon = AppIdentity.WindowIcon();
+            Background = GlassTheme.Canvas; Foreground = MainWindow.Brush("#EDF6FA"); Icon = AppIdentity.WindowIcon();
+            GlassTheme.Attach(this);
             Resources.MergedDictionaries.Add(styles);
-            var frame = new Border { Background = Background, Padding = new Thickness(18), BorderThickness = new Thickness(1), BorderBrush = MainWindow.Brush("#36525E") }; Content = frame;
+            var frame = new Border { Background = Background, Padding = new Thickness(18), BorderThickness = new Thickness(1), BorderBrush = GlassTheme.Edge }; Content = frame;
             var body = new Grid(); frame.Child = body;
             body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); body.RowDefinitions.Add(new RowDefinition()); body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var header = new DockPanel { Margin = new Thickness(3, 0, 0, 16) };
@@ -70,7 +71,7 @@ namespace MonitorControl
 
         private void BuildAllBrightness()
         {
-            var card = new Border { Background = MainWindow.Brush("#203630"), BorderBrush = MainWindow.Brush("#4D8E7F"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(11), Padding = new Thickness(14), Margin = new Thickness(0, 0, 0, 18) };
+            var card = new Border { Background = GlassTheme.Selected, BorderBrush = GlassTheme.Edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(11), Padding = new Thickness(14), Margin = new Thickness(0, 0, 0, 18) };
             var body = new StackPanel(); card.Child = body; list.Children.Add(card);
             var heading = new DockPanel(); body.Children.Add(heading);
             allValue = MainWindow.Text("", 15, "#8CE8D3"); DockPanel.SetDock(allValue, Dock.Right); heading.Children.Add(allValue);
@@ -154,11 +155,12 @@ namespace MonitorControl
         internal MonitorIdentifier(MonitorDevice monitor, int number)
         {
             Width = 280; Height = 160; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true;
-            Background = MainWindow.Brush("#142A31");
+            Background = GlassTheme.Canvas;
+            GlassTheme.Attach(this);
             var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(20) };
             var id = MainWindow.Text(number.ToString(), 60, "#8CE8D3"); id.HorizontalAlignment = HorizontalAlignment.Center; panel.Children.Add(id);
             var name = MainWindow.Text(monitor.Name, 14, "#F0F8FA"); name.HorizontalAlignment = HorizontalAlignment.Center; name.TextTrimming = TextTrimming.CharacterEllipsis; panel.Children.Add(name);
-            Content = new Border { BorderBrush = MainWindow.Brush("#6BC8B1"), BorderThickness = new Thickness(2), Child = panel };
+            Content = new Border { Background = GlassTheme.Canvas, BorderBrush = GlassTheme.Edge, BorderThickness = new Thickness(2), Child = panel };
             Loaded += delegate {
                 var handle = new WindowInteropHelper(this).Handle;
                 var screen = Forms.Screen.AllScreens.FirstOrDefault(x => x.DeviceName.Replace(@"\\.\", "") == monitor.Display);
