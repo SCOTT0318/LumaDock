@@ -649,9 +649,7 @@ private final class PreferenceDraft: ObservableObject {
     @Published var menuOnly: Bool
     @Published var safeMode: Bool
     @Published var followSystemBrightness: Bool
-    @Published var shortcut: BrightnessShortcut
     @Published var mediaKeys: Bool
-    @Published var keyboard: Bool
     @Published var target: String
     @Published var targets: Set<String>
     @Published var step: Int
@@ -664,8 +662,6 @@ private final class PreferenceDraft: ObservableObject {
         menuOnly = preferences.startHidden
         safeMode = preferences.hdmiSafeMode
         followSystemBrightness = preferences.followSystemBrightness
-        keyboard = preferences.hotkeysEnabled
-        shortcut = preferences.shortcut
         mediaKeys = preferences.externalMediaKeys
         target = preferences.brightnessTarget
         targets = preferences.selectedTargets
@@ -762,18 +758,11 @@ private struct DisplayPreferencesView: View {
                 .font(.caption).foregroundColor(DockStyle.secondary)
             if draft.mediaKeys && !preferences.mediaKeyStatus.isEmpty {
                 Text(preferences.mediaKeyStatus).font(.caption)
-                Button("입력 모니터링 허용 요청", action: preferences.requestMediaKeyAccess).lumaGlassButton()
+                Button("입력 모니터링 설정 열기", action: preferences.requestMediaKeyAccess).lumaGlassButton()
             }
             Toggle("내장 화면 밝기 변경도 연동", isOn: $draft.followSystemBrightness)
             Text("macOS에서 내장 화면 밝기가 바뀌면 선택한 외장 모니터에도 변경 폭을 적용합니다.")
                 .font(.caption).foregroundColor(DockStyle.secondary)
-            Toggle("추가 밝기 단축키 사용", isOn: $draft.keyboard)
-            if draft.keyboard {
-                Picker("키 조합", selection: $draft.shortcut) {
-                    ForEach(BrightnessShortcut.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                if !preferences.shortcutStatus.isEmpty { Text(preferences.shortcutStatus).font(.caption) }
-            }
             VStack(alignment: .leading, spacing: 9) {
                 Picker("조절 대상", selection: $draft.target) {
                     Text("모두 함께").tag("all")
@@ -793,12 +782,12 @@ private struct DisplayPreferencesView: View {
                     Text("\(draft.step)%").foregroundColor(DockStyle.mint).monospacedDigit()
                 }
                 LumaSlider("키 입력 한 번당 밝기 변화량", value: $draft.step, range: 1...20)
-                    .frame(height: 30).disabled(!draft.keyboard && !draft.mediaKeys)
+                    .frame(height: 30).disabled(!draft.mediaKeys)
             }.padding(14).lumaGlassSurface().disabled(!hasBrightnessInput)
         }
     }
 
-    private var hasBrightnessInput: Bool { draft.keyboard || draft.mediaKeys || draft.followSystemBrightness }
+    private var hasBrightnessInput: Bool { draft.mediaKeys || draft.followSystemBrightness }
 
     private func save() {
         if hasBrightnessInput && draft.target == "selected" && draft.targets.isEmpty {
@@ -813,10 +802,8 @@ private struct DisplayPreferencesView: View {
             }
             preferences.startHidden = draft.menuOnly
             preferences.followSystemBrightness = draft.followSystemBrightness
-            preferences.shortcut = draft.shortcut
             if draft.mediaKeys && !preferences.externalMediaKeys { preferences.requestMediaKeyAccess() }
             preferences.externalMediaKeys = draft.mediaKeys
-            preferences.hotkeysEnabled = draft.keyboard
             preferences.brightnessTarget = draft.target
             preferences.selectedTargets = draft.targets
             preferences.brightnessStep = draft.step

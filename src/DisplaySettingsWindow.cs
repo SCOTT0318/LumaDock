@@ -22,7 +22,7 @@ namespace MonitorControl
         private readonly Dictionary<string, bool> targetDrafts = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, MonitorDevice> knownMonitors = new Dictionary<string, MonitorDevice>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> supportedTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        private readonly CheckBox enabled, followWindows, hotkeys, startWithWindows, startInTray, hdmiSafeMode;
+        private readonly CheckBox enabled, followWindows, startWithWindows, startInTray, hdmiSafeMode;
         private readonly ComboBox mode;
         private readonly Slider step;
         private readonly TextBlock stepValue, message;
@@ -64,8 +64,7 @@ namespace MonitorControl
             var inputs = new Border { Background = GlassTheme.Surface, BorderBrush = GlassTheme.Edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(17), Margin = new Thickness(0, 0, 0, 19) };
             var inputOptions = new StackPanel(); inputs.Child = inputOptions; body.Children.Add(inputs);
             followWindows = Check("키보드 밝기 키 연동", "Windows 밝기 키 연동"); followWindows.IsChecked = brightness.FollowWindows; inputOptions.Children.Add(followWindows);
-            var nativeHint = Label("F열의 밝기 아이콘 키를 누르세요. 키보드 설정에 따라 Fn을 함께 누릅니다.", 10, "#7F9BAE"); nativeHint.TextWrapping = TextWrapping.Wrap; nativeHint.Margin = new Thickness(25, 5, 0, 13); inputOptions.Children.Add(nativeHint);
-            hotkeys = Check("보조 단축키 Ctrl + Alt + ↑ / ↓", "기본 밝기 단축키 사용"); hotkeys.IsChecked = brightness.UseHotkeys; inputOptions.Children.Add(hotkeys);
+            var nativeHint = Label("F열의 밝기 아이콘 키를 누르세요. 키보드 설정에 따라 Fn을 함께 누릅니다.", 10, "#7F9BAE"); nativeHint.TextWrapping = TextWrapping.Wrap; nativeHint.Margin = new Thickness(25, 5, 0, 0); inputOptions.Children.Add(nativeHint);
 
             body.Children.Add(Label("조절 대상", 11, "#9EB4C3"));
             mode = new ComboBox { DisplayMemberPath = "Label", SelectedValuePath = "Id", Margin = new Thickness(0, 9, 0, 12), HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -192,9 +191,9 @@ namespace MonitorControl
 
         private void UpdateInputState()
         {
-            if (followWindows == null || hotkeys == null || mode == null || step == null) return;
+            if (followWindows == null || mode == null || step == null) return;
             bool active = enabled.IsChecked == true;
-            followWindows.IsEnabled = active; hotkeys.IsEnabled = active; mode.IsEnabled = active; step.IsEnabled = active;
+            followWindows.IsEnabled = active; mode.IsEnabled = active; step.IsEnabled = active;
             bool fixedMode = (mode.SelectedValue as string) == "selected";
             fixedTargets.Visibility = fixedMode ? Visibility.Visible : Visibility.Collapsed;
             foreach (var item in targets) item.Value.IsEnabled = active && fixedMode && supportedTargets.Contains(item.Key);
@@ -205,7 +204,6 @@ namespace MonitorControl
         private void Save()
         {
             bool active = enabled.IsChecked == true;
-            if (active && followWindows.IsChecked != true && hotkeys.IsChecked != true) { ShowMessage("밝기 입력 방식을 선택하세요.", true); return; }
             var brightness = settings.Brightness ?? new BrightnessPreferences();
             var selected = new HashSet<string>((brightness.SelectedMonitorIds ?? new List<string>()).Where(x => !targets.ContainsKey(x)), StringComparer.OrdinalIgnoreCase);
             foreach (var item in targets) if (item.Value.IsChecked == true) selected.Add(item.Key);
@@ -221,7 +219,7 @@ namespace MonitorControl
             bool oldStartWithWindows = settings.StartWithWindows, oldStartInTray = settings.StartInTray;
             bool oldHdmiSafeMode = settings.HdmiSafeMode;
             settings.Monitors = preferences;
-            settings.Brightness = new BrightnessPreferences { Enabled = active, FollowWindows = followWindows.IsChecked == true, Mode = routing, SelectedMonitorIds = selected.ToList(), StepPercent = (int)Math.Round(step.Value), UseHotkeys = hotkeys.IsChecked == true };
+            settings.Brightness = new BrightnessPreferences { Enabled = active, FollowWindows = followWindows.IsChecked == true, Mode = routing, SelectedMonitorIds = selected.ToList(), StepPercent = (int)Math.Round(step.Value) };
             settings.StartWithWindows = startWithWindows.IsChecked == true;
             settings.StartInTray = startInTray.IsChecked == true;
             settings.HdmiSafeMode = hdmiSafeMode.IsChecked == true;

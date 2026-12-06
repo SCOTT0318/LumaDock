@@ -10,11 +10,7 @@ struct MacTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let prefs = AppPreferences(defaults: defaults, demo: true)
         precondition(prefs.hdmiSafeMode && prefs.brightnessStep == 5)
-        precondition(!prefs.hotkeysEnabled && prefs.shortcut == .controlOption)
         precondition(prefs.externalMediaKeys && prefs.followSystemBrightness)
-        precondition(Set(BrightnessShortcut.allCases.map(\.modifiers)).count == 3)
-        prefs.shortcut = .controlShift
-        prefs.hotkeysEnabled = false
         precondition(BrightnessMediaKeys.direction(subtype: 8, data: (2 << 16) | 0x0a00) == 1)
         precondition(BrightnessMediaKeys.direction(subtype: 8, data: (3 << 16) | 0x0a00) == -1)
         precondition(BrightnessMediaKeys.direction(subtype: 8, data: (3 << 16) | 0x0a01) == -1)
@@ -22,6 +18,7 @@ struct MacTests {
         precondition(BrightnessMediaKeys.direction(subtype: 8, data: 0x0a00) == nil)
         precondition(BrightnessMediaKeys.direction(keyCode: 144) == 1 && BrightnessMediaKeys.direction(keyCode: 145) == -1)
         precondition(BrightnessMediaKeys.direction(keyCode: 122) == nil && BrightnessMediaKeys.direction(keyCode: 120) == nil)
+        precondition(BrightnessMediaKeys.direction(keyCode: 125) == nil && BrightnessMediaKeys.direction(keyCode: 126) == nil)
         var echo = NativeBrightnessKeyEcho()
         precondition(echo.applyKey(1, on: "panel", at: 1) && echo.applyKey(-1, on: "panel", at: 1.1))
         precondition(!echo.applySample(7, on: "panel", at: 1.15) && !echo.applySample(-7, on: "panel", at: 1.15))
@@ -34,7 +31,6 @@ struct MacTests {
         prefs.selectedTargets = ["demo-1"]
         try prefs.setLoginEnabled(true)
         let restored = AppPreferences(defaults: defaults, demo: true)
-        precondition(restored.shortcut == .controlShift && !restored.hotkeysEnabled)
         precondition(!restored.externalMediaKeys && !restored.followSystemBrightness)
         precondition(restored.aliases == prefs.aliases && restored.selectedTargets == prefs.selectedTargets && restored.loginEnabled)
         let controller = DisplayController(demo: true)

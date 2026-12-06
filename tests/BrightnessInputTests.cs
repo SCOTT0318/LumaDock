@@ -1,5 +1,4 @@
 using System;
-using System.Windows.Input;
 using MonitorControl;
 
 internal static class BrightnessInputTests
@@ -45,9 +44,6 @@ internal static class BrightnessInputTests
             usage.RemoveDevice("device/");
             Check(usage.HeldDirection("device/1") == 0, "Unplugging clears the direction used by the repeat timer");
             Check(usage.Observe("device/1", new ushort[] { 0x6F }) == 1, "Removing a HID device clears its held-key state");
-            Check(BrightnessInput.ValidShortcut(ModifierKeys.Control | ModifierKeys.Alt, Key.Up, Key.Down), "Default Ctrl+Alt brightness shortcuts are valid");
-            Check(!BrightnessInput.ValidShortcut(ModifierKeys.None, Key.Up, Key.Down) && !BrightnessInput.ValidShortcut(ModifierKeys.Windows, Key.Up, Key.Down), "Unmodified and Windows-reserved shortcut combinations are rejected");
-            Check(!BrightnessInput.ValidShortcut(ModifierKeys.Control, Key.Up, Key.Up) && !BrightnessInput.ValidShortcut(ModifierKeys.Control, Key.F12, Key.Down), "Conflicting keys and debugger-reserved F12 are rejected");
             Console.WriteLine(count + " brightness input checks passed. No input registrations or monitor writes were performed.");
             return 0;
         }

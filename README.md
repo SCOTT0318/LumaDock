@@ -1,20 +1,20 @@
 # LumaDock
 
-[**macOS 설치 파일 다운로드 · 1.1.3**](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.3/LumaDock-1.1.3-macOS-universal.dmg) · [**Windows 설치 파일 다운로드 · 1.1.3**](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.3/LumaDock-1.1.3.exe)
+[**macOS 설치 파일 다운로드 · 1.1.4**](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.4/LumaDock-1.1.4-macOS-universal.dmg) · [**Windows 설치 파일 다운로드 · 1.1.4**](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.4/LumaDock-1.1.4.exe)
 
-[최신 릴리스](https://github.com/SCOTT0318/LumaDock/releases/latest) · [Mac SHA-256](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.3/SHA256SUMS-macOS.txt) · [Windows SHA-256](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.3/SHA256SUMS.txt)
+[최신 릴리스](https://github.com/SCOTT0318/LumaDock/releases/latest) · [Mac SHA-256](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.4/SHA256SUMS-macOS.txt) · [Windows SHA-256](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.4/SHA256SUMS.txt)
 
 Mac과 Windows에서 모니터 밝기·명암을 제어하는 메뉴 막대·트레이 앱과 바탕화면 위젯.
 
-현재 버전: **1.1.3**
+현재 버전: **1.1.4**
 
 ## Mac 설치와 사용
 
-macOS 13 Ventura 이상에서 Apple Silicon·Intel 공용 DMG를 열고 **LumaDock**을 **Applications** 폴더로 드래그합니다. 1.1.2 이하 버전을 쓰고 있다면 1.1.3을 한 번 직접 설치하세요. 처음 실행할 때 차단되면 [1.1.3 릴리스 설명](docs/releases/v1.1.3.md)의 설치 안내를 확인하세요.
+macOS 13 Ventura 이상에서 Apple Silicon·Intel 공용 DMG를 열고 **LumaDock**을 **Applications** 폴더로 드래그합니다. 1.1.2 이하 버전을 쓰고 있다면 최신 버전을 한 번 직접 설치하세요. 처음 실행할 때 차단되면 [설치 안내](docs/releases/v1.1.4.md)를 확인하세요.
 
 메뉴 막대 아이콘을 클릭하면 전체·개별 밝기 팝업이 열립니다. 보조 클릭으로 본창과 설정을 열 수 있습니다. 모니터별 이름·식별, 로그인 시 실행, 위젯과 업데이트 확인을 지원합니다. 외장 모니터의 DDC/CI를 켜세요. macOS에서 조회할 수 있는 제어 항목만 표시합니다. HDMI 드라이버 신호 복구는 Windows용 기능입니다.
 
-MacBook에서는 밝기 아이콘이 있는 **F1·F2**를 누르세요. 표준 기능 키 설정을 켰다면 **Fn**과 함께 누릅니다. Windows 배열 키보드에서는 키보드에서 지정한 **Fn + 밝기 아이콘이 있는 키**를 사용합니다. macOS에 밝기 키 입력을 전달하는 키보드가 지원됩니다. **설정 → 키보드 밝기 조절 → 키보드 밝기 키로 외장 모니터 조절**에서 입력 모니터링을 허용하면 외장 모니터마다 밝기 퍼센트가 표시됩니다. **내장 화면 밝기 변경도 연동**을 켜면 제어 센터 등에서 바꾼 밝기 차이도 외장 모니터에 적용됩니다. 방향키 조합은 추가 단축키로 설정할 수 있습니다.
+MacBook에서는 밝기 아이콘이 있는 **F1·F2**를 누르세요. 표준 기능 키 설정을 켰다면 **Fn**과 함께 누릅니다. Windows 배열 키보드에서는 키보드에서 지정한 **Fn + 밝기 아이콘이 있는 키**를 사용합니다. macOS에 밝기 키 입력을 전달하는 키보드가 지원됩니다. LumaDock 설정의 **키보드 밝기 조절 → 입력 모니터링 설정 열기**에서 LumaDock을 허용하고 앱을 다시 여세요. **키보드 밝기 키로 외장 모니터 조절**을 켜면 외장 모니터마다 밝기 퍼센트가 표시됩니다. **내장 화면 밝기 변경도 연동**을 켜면 제어 센터 등에서 바꾼 밝기 차이도 외장 모니터에 적용됩니다.
 
 메뉴 막대 또는 설정의 **업데이트 확인**을 누르면 Sparkle이 새 버전을 확인합니다. 새 버전 창에서 설치를 선택하면 Sparkle이 배포 파일의 Ed25519 서명을 확인하고 설치한 뒤 LumaDock을 다시 엽니다.
 
@@ -28,7 +28,7 @@ bash macOS/build.sh
 
 ## Windows 설치
 
-[1.1.3 릴리스](https://github.com/SCOTT0318/LumaDock/releases/tag/v1.1.3)에서 `LumaDock-1.1.3.exe`를 내려받아 실행합니다. 설치 파일을 수동으로 실행할 때는 트레이 메뉴의 **종료**로 실행 중인 앱을 닫으세요.
+[1.1.4 릴리스](https://github.com/SCOTT0318/LumaDock/releases/tag/v1.1.4)에서 `LumaDock-1.1.4.exe`를 내려받아 실행합니다. 설치 파일을 수동으로 실행할 때는 트레이 메뉴의 **종료**로 실행 중인 앱을 닫으세요.
 
 - 기본 위치: `C:\LumaDock`
 - 다른 부모 폴더 선택 시 그 아래 `LumaDock`을 만들어 설치합니다. 예: `D:\Apps` → `D:\Apps\LumaDock`
@@ -46,7 +46,7 @@ bash macOS/build.sh
 
 트레이 아이콘을 **왼쪽 클릭**하면 밝기 팝업을 엽니다. 맨 위의 **전체 밝기**로 연결된 모니터를 같은 밝기로 함께 조절하거나, 아래에서 모니터별로 조절합니다. 현재 밝기가 서로 다르면 전체 값에 **서로 다름**이 표시됩니다. **오른쪽 클릭** 메뉴에서 본창·설정·업데이트 확인·종료를 선택합니다.
 
-**설정 → 키보드 밝기 키 연동**에서 대상을 **모두 함께 / 마우스가 있는 모니터 / 선택한 모니터만** 중 고릅니다. 키보드의 밝기 아이콘이 있는 기능 키를 누르세요. 키보드에 따라 **Fn**과 함께 누릅니다. Windows에 표준 밝기 입력을 보내거나 Windows 내장 화면 밝기를 변경하는 방식이 지원됩니다. 조절하는 모니터에 밝기 퍼센트가 표시되며, **Ctrl+Alt+↑/↓**는 보조 단축키로 사용할 수 있습니다.
+**설정 → 키보드 밝기 키 연동**에서 대상을 **모두 함께 / 마우스가 있는 모니터 / 선택한 모니터만** 중 고릅니다. 키보드의 밝기 아이콘이 있는 기능 키를 누르세요. 키보드에 따라 **Fn**과 함께 누릅니다. Windows에 표준 밝기 입력을 보내거나 Windows 내장 화면 밝기를 변경하는 방식이 지원됩니다. 조절하는 모니터에 밝기 퍼센트가 표시됩니다.
 
 트레이 또는 설정의 **업데이트 확인**을 누르면 새 버전을 확인합니다. 새 버전 창에서 **업데이트**를 누르면 앱이 설치 파일의 SHA-256을 확인합니다. Windows 권한 요청을 승인하면 기존 위치에서 업데이트하고 다시 실행합니다.
 

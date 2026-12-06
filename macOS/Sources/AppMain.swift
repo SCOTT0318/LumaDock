@@ -12,7 +12,6 @@ final class LumaDockDelegate: NSObject, NSApplicationDelegate {
     private var systemWidgets: MonitorWidgetHost?
     private var pendingWidgetLink: WidgetMonitorLink?
     private var updater: ReleaseUpdater!
-    private var hotkeys: BrightnessKeys!
     private var mediaKeys: BrightnessMediaKeys!
     private var observations = Set<AnyCancellable>()
     private var brightnessPolling: AnyCancellable?
@@ -43,10 +42,6 @@ final class LumaDockDelegate: NSObject, NSApplicationDelegate {
             showWidgets: { [weak self] in self?.widgets.showSettings(for: $0) },
             toggleWidgets: { [weak self] in self?.widgets.toggleVisibility() },
             checkUpdates: { [weak self] in self?.updater.check() }, isDemo: demo)
-        hotkeys = BrightnessKeys { [weak self] direction in
-            guard let self else { return }
-            self.adjustBrightness(delta: direction * self.preferences.brightnessStep)
-        }
         preferences.$followSystemBrightness.removeDuplicates().receive(on: DispatchQueue.main).sink { [weak self] enabled in
             guard let self else { return }
             self.brightnessPolling = nil
@@ -62,13 +57,6 @@ final class LumaDockDelegate: NSObject, NSApplicationDelegate {
         mediaKeys = BrightnessMediaKeys { [weak self] direction in
             self?.handleBrightnessKey(direction)
         }
-        Publishers.CombineLatest(preferences.$hotkeysEnabled, preferences.$shortcut)
-            .debounce(for: .milliseconds(25), scheduler: RunLoop.main)
-            .sink { [weak self] enabled, choice in
-                guard let self else { return }
-                let registered = self.hotkeys.setEnabled(enabled, shortcut: choice)
-                self.preferences.shortcutStatus = registered ? "" : "이 단축키를 등록할 수 없습니다. 다른 키 조합을 선택하세요."
-            }.store(in: &observations)
         preferences.$externalMediaKeys.removeDuplicates().receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateMediaKeyListener(demo: demo) }.store(in: &observations)
         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
@@ -86,6 +74,7 @@ final class LumaDockDelegate: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
             .delay(for: .seconds(1), scheduler: RunLoop.main).sink { [weak self] _ in
                 self?.controller.refresh(automatic: true)
+                self?.updateMediaKeyListener(demo: demo)
             }
             .store(in: &observations)
         if #available(macOS 14, *), !demo {
@@ -117,7 +106,8 @@ final class LumaDockDelegate: NSObject, NSApplicationDelegate {
     private func updateMediaKeyListener(demo: Bool) {
         guard !demo else { return }
         let ready = mediaKeys.setEnabled(preferences.externalMediaKeys)
-        preferences.mediaKeyStatus = ready ? "" : "시스템 설정 → 개인정보 보호 및 보안 → 입력 모니터링에서 LumaDock을 허용한 뒤 앱을 다시 여세요."
+        preferences.mediaKeyStatus = ready ? "" :
+            "입력 모니터링에서 LumaDock을 허용하세요. 이미 켜져 있으면 껐다 켠 뒤 앱을 다시 여세요."
     }
 
     func registerWidgetIntents() {

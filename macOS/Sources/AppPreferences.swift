@@ -6,10 +6,7 @@ final class AppPreferences: ObservableObject {
     let defaults: UserDefaults
     @Published var aliases: [String: String] { didSet { defaults.set(aliases, forKey: "aliases") } }
     @Published var startHidden: Bool { didSet { defaults.set(startHidden, forKey: "startHidden") } }
-    @Published var hotkeysEnabled: Bool { didSet { defaults.set(hotkeysEnabled, forKey: "hotkeysEnabled") } }
-    @Published var shortcut: BrightnessShortcut { didSet { defaults.set(shortcut.rawValue, forKey: "brightnessShortcut") } }
     @Published var externalMediaKeys: Bool { didSet { defaults.set(externalMediaKeys, forKey: "externalMediaKeys") } }
-    @Published var shortcutStatus = ""
     @Published var mediaKeyStatus = ""
     @Published var followSystemBrightness: Bool { didSet { defaults.set(followSystemBrightness, forKey: "followSystemBrightness") } }
     @Published var brightnessTarget: String { didSet { defaults.set(brightnessTarget, forKey: "brightnessTarget") } }
@@ -25,8 +22,6 @@ final class AppPreferences: ObservableObject {
                                      "externalMediaKeys": true, "followSystemBrightness": true])
         aliases = defaults.dictionary(forKey: "aliases") as? [String: String] ?? [:]
         startHidden = defaults.bool(forKey: "startHidden")
-        hotkeysEnabled = defaults.bool(forKey: "hotkeysEnabled")
-        shortcut = defaults.string(forKey: "brightnessShortcut").flatMap(BrightnessShortcut.init(rawValue:)) ?? .controlOption
         externalMediaKeys = defaults.bool(forKey: "externalMediaKeys")
         followSystemBrightness = defaults.bool(forKey: "followSystemBrightness")
         brightnessTarget = defaults.string(forKey: "brightnessTarget") ?? "all"
@@ -36,7 +31,10 @@ final class AppPreferences: ObservableObject {
     }
 
     func requestMediaKeyAccess() {
-        if !demo && !CGPreflightListenEventAccess() { _ = CGRequestListenEventAccess() }
+        guard !demo, !CGPreflightListenEventAccess() else { return }
+        guard !CGRequestListenEventAccess(),
+              let settings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") else { return }
+        NSWorkspace.shared.open(settings)
     }
 
     var loginEnabled: Bool {

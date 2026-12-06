@@ -77,7 +77,7 @@ internal static class TrayStartupTests
         var updater = Field<AppUpdater>("updater");
         Check(Field<Window>(updater, "dialog") == null, "Background startup does not display an update dialog");
         var input = Field<BrightnessInput>("brightnessInput");
-        Check(!input.HotkeysAvailable && !input.RawInputAvailable && !input.WindowsEventsAvailable, "Demo background startup has no native hook side effects");
+        Check(!input.RawInputAvailable && !input.WindowsEventsAvailable, "Demo background startup has no native hook side effects");
         window.StartBackground(); await Task.Delay(80);
         Check(!window.IsVisible && Object.ReferenceEquals(monitors, Field<List<MonitorDevice>>("monitors")), "Repeated background initialization does not show or rescan the window");
         Invoke("ShowWindow"); await WaitFor(() => window.IsVisible);

@@ -9,7 +9,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Markup;
-using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -354,10 +353,7 @@ namespace MonitorControl
                 ApplyDisplayNames(); widgets.Save(); RenderMonitorList(); RenderFeatures(); widgets.Rebind(monitors);
                 brightnessTimer.Stop(); pendingBrightness.Clear(); refreshNativeBrightness = false; ConfigureBrightnessInput();
                 if (flyout.IsVisible) flyout.Bind(monitors);
-                var inputSettings = widgets.Settings.Brightness;
-                SetStatus(!demo && inputSettings.Enabled && inputSettings.UseHotkeys && !brightnessInput.HotkeysAvailable
-                    ? "설정 저장됨 · 다른 앱이 단축키를 사용 중이어서 등록하지 못했습니다."
-                    : "설정 저장됨");
+                SetStatus("설정 저장됨");
                 if (safetyChanged) { displayTimer.Stop(); displayTimer.Start(); }
             }, IdentifyMonitor, async delegate { await updater.CheckAsync(); }) { Owner = this };
             settingsWindow.Closed += delegate { settingsWindow = null; };
@@ -383,7 +379,7 @@ namespace MonitorControl
         private void ConfigureBrightnessInput()
         {
             var preferences = widgets.Settings.Brightness;
-            brightnessInput.Configure(preferences.Enabled, preferences.FollowWindows, preferences.StepPercent, ModifierKeys.Control | ModifierKeys.Alt, Key.Up, Key.Down, preferences.UseHotkeys);
+            brightnessInput.Configure(preferences.Enabled, preferences.FollowWindows, preferences.StepPercent);
         }
 
         private void OnFeatureChanging(MonitorDevice monitor, MonitorFeature feature, uint value)

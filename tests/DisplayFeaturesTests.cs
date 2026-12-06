@@ -115,11 +115,11 @@ internal static class DisplayFeaturesTests
 
         Named<CheckBox>(editor, "키보드 밝기 조절 사용").IsChecked = true;
         Named<CheckBox>(editor, "Windows 밝기 키 연동").IsChecked = true;
-        Named<CheckBox>(editor, "기본 밝기 단축키 사용").IsChecked = true;
+        Check(!Descendants<CheckBox>(editor).Any(x => AutomationProperties.GetName(x) == "기본 밝기 단축키 사용"), "Settings omit the legacy arrow shortcut option");
         Named<ComboBox>(editor, "밝기 조절 대상").SelectedValue = "all";
         Named<Slider>(editor, "밝기 조절 단계").Value = 7;
         Click(editor, "디스플레이 설정 저장");
-        Check(Settings().Brightness.Enabled && Settings().Brightness.FollowWindows && Settings().Brightness.UseHotkeys && Settings().Brightness.Mode == "all" && Settings().Brightness.StepPercent == 7, "The all-monitor keyboard mode, input sources and step save together");
+        Check(Settings().Brightness.Enabled && Settings().Brightness.FollowWindows && Settings().Brightness.Mode == "all" && Settings().Brightness.StepPercent == 7, "The all-monitor keyboard mode, brightness key preference and step save together");
         Named<TextBox>(editor, "모니터 이름 DISPLAY1").Text = "연결 변경 전 초안";
         Named<ComboBox>(editor, "밝기 조절 대상").SelectedValue = "selected";
         Named<CheckBox>(editor, "밝기 대상 DISPLAY2").IsChecked = true;
@@ -137,7 +137,7 @@ internal static class DisplayFeaturesTests
         Named<ComboBox>(editor, "밝기 조절 대상").SelectedValue = "all"; Named<Slider>(editor, "밝기 조절 단계").Value = 7;
         Named<CheckBox>(editor, "밝기 대상 DISPLAY2").IsChecked = false; Click(editor, "디스플레이 설정 저장");
         var input = Field<BrightnessInput>("brightnessInput");
-        Check(!input.HotkeysAvailable && !input.RawInputAvailable && !input.WindowsEventsAvailable, "Demo settings never register global hotkeys, Raw Input or Windows brightness watchers");
+        Check(!input.RawInputAvailable && !input.WindowsEventsAvailable, "Demo settings never register Raw Input or Windows brightness watchers");
         Invoke(window, "OnBrightnessDelta", 5);
         var feedback = Field<System.Collections.IDictionary>("brightnessFeedback");
         Check(feedback.Count == monitors.Count && feedback.Values.Cast<Window>().All(x => x.IsVisible && !x.ShowActivated &&

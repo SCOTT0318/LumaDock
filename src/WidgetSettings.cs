@@ -29,7 +29,6 @@ namespace MonitorControl
     {
         public bool Enabled = true;
         public bool FollowWindows = true;
-        public bool UseHotkeys;
         public string Mode = "all";
         public List<string> SelectedMonitorIds = new List<string>();
         public int StepPercent = 5;
@@ -171,7 +170,7 @@ namespace MonitorControl
             }
             var input = source.Brightness ?? new BrightnessPreferences();
             result.Brightness = new BrightnessPreferences {
-                Enabled = input.Enabled, FollowWindows = input.FollowWindows, UseHotkeys = input.UseHotkeys,
+                Enabled = input.Enabled, FollowWindows = input.FollowWindows,
                 Mode = input.Mode == "cursor" || input.Mode == "selected" ? input.Mode : "all",
                 StepPercent = Math.Max(1, Math.Min(20, input.StepPercent)),
                 SelectedMonitorIds = (input.SelectedMonitorIds ?? new List<string>()).Select(x => Bounded(x, 512)).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(32).ToList()
