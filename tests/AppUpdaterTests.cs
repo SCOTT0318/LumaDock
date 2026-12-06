@@ -56,7 +56,8 @@ internal static class AppUpdaterTests
             Check(UpdateProtocol.QuoteArgument("C:\\My Apps\\") == "\"C:\\My Apps\\\\\"", "Command-line quoting preserves trailing directory separators");
             Check(UpdateProtocol.QuoteArgument("") == "\"\"" && UpdateProtocol.QuoteArgument("a\"b") == "\"a\\\"b\"", "Command-line quoting handles empty and quoted arguments");
             Check(UpdateProtocol.InstallerArguments(@"D:\My Apps\LumaDock") == "/SP- /SILENT /SUPPRESSMSGBOXES /NORESTART /RESTARTEXITCODE=3010 /DIR=\"D:\\My Apps\\LumaDock\"", "Installed updates preserve the directory, use setup progress and prevent an automatic reboot");
-            Check(UpdateProtocol.InstallerArguments("") == "/SP-", "Portable builds use the interactive setup wizard");
+            try { UpdateProtocol.InstallerArguments(""); throw new Exception("A portable copy cannot start an in-app installation."); }
+            catch (ArgumentException) { Check(true, "In-app installation requires an existing install directory"); }
             string root = Path.Combine(Path.GetFullPath(args[0]), "run-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root); string file = Path.Combine(root, "hash-test.txt");
             File.WriteAllText(file, "abc", new UTF8Encoding(false));
             Check(UpdateProtocol.FileChecksum(file) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "Installer checksum uses the standard SHA256 digest");

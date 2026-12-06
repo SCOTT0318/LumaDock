@@ -22,7 +22,7 @@ namespace MonitorControl
         private readonly Dictionary<string, bool> targetDrafts = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, MonitorDevice> knownMonitors = new Dictionary<string, MonitorDevice>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> supportedTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        private readonly CheckBox enabled, followWindows, hotkeys, checkOnStartup, startWithWindows, startInTray, hdmiSafeMode;
+        private readonly CheckBox enabled, followWindows, hotkeys, startWithWindows, startInTray, hdmiSafeMode;
         private readonly ComboBox mode;
         private readonly Slider step;
         private readonly TextBlock stepValue, message;
@@ -93,10 +93,8 @@ namespace MonitorControl
             startInTray.ToolTip = "직접 실행할 때도 적용합니다. Windows 자동 실행은 항상 트레이에서 시작합니다."; body.Children.Add(startInTray);
 
             Divider(body); Section(body, "업데이트");
-            var updateLine = new Grid(); updateLine.ColumnDefinitions.Add(new ColumnDefinition()); updateLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); body.Children.Add(updateLine);
-            checkOnStartup = Check("자동으로 업데이트 확인", "자동으로 업데이트 확인"); checkOnStartup.IsChecked = settings.CheckUpdatesOnStartup; checkOnStartup.VerticalAlignment = VerticalAlignment.Center; updateLine.Children.Add(checkOnStartup);
-            checkOnStartup.ToolTip = "앱을 시작할 때와 실행 중 하루에 한 번 새 버전을 확인합니다.";
-            var updateButton = new Button { Content = "업데이트 확인", Padding = new Thickness(14, 9, 14, 9), FontSize = 11 }; AutomationProperties.SetName(updateButton, "업데이트 확인"); Grid.SetColumn(updateButton, 1); updateLine.Children.Add(updateButton);
+            var updateButton = new Button { Content = "업데이트 확인", Padding = new Thickness(14, 9, 14, 9), FontSize = 11, HorizontalAlignment = HorizontalAlignment.Left };
+            AutomationProperties.SetName(updateButton, "업데이트 확인"); body.Children.Add(updateButton);
             updateButton.Click += delegate { try { if (checkUpdates != null) checkUpdates(); } catch (Exception ex) { ShowMessage(ex.Message, true); } };
 
             var footer = new Border { Background = GlassTheme.Chrome, BorderBrush = GlassTheme.Edge, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(28, 16, 28, 18) };
@@ -219,17 +217,16 @@ namespace MonitorControl
                 string alias = item.Value.Text.Trim();
                 if (alias.Length > 0) preferences.Add(new MonitorPreference { MonitorId = item.Key, Alias = alias });
             }
-            var oldMonitors = settings.Monitors; var oldBrightness = settings.Brightness; bool oldCheck = settings.CheckUpdatesOnStartup;
+            var oldMonitors = settings.Monitors; var oldBrightness = settings.Brightness;
             bool oldStartWithWindows = settings.StartWithWindows, oldStartInTray = settings.StartInTray;
             bool oldHdmiSafeMode = settings.HdmiSafeMode;
             settings.Monitors = preferences;
             settings.Brightness = new BrightnessPreferences { Enabled = active, FollowWindows = followWindows.IsChecked == true, Mode = routing, SelectedMonitorIds = selected.ToList(), StepPercent = (int)Math.Round(step.Value), UseHotkeys = hotkeys.IsChecked == true };
-            settings.CheckUpdatesOnStartup = checkOnStartup.IsChecked == true;
             settings.StartWithWindows = startWithWindows.IsChecked == true;
             settings.StartInTray = startInTray.IsChecked == true;
             settings.HdmiSafeMode = hdmiSafeMode.IsChecked == true;
             try { if (save != null) save(); map.Refresh(); RefreshTargetLabels(); ShowMessage("저장됨", false); }
-            catch (Exception ex) { settings.Monitors = oldMonitors; settings.Brightness = oldBrightness; settings.CheckUpdatesOnStartup = oldCheck; settings.StartWithWindows = oldStartWithWindows; settings.StartInTray = oldStartInTray; settings.HdmiSafeMode = oldHdmiSafeMode; ShowMessage(ex.Message, true); }
+            catch (Exception ex) { settings.Monitors = oldMonitors; settings.Brightness = oldBrightness; settings.StartWithWindows = oldStartWithWindows; settings.StartInTray = oldStartInTray; settings.HdmiSafeMode = oldHdmiSafeMode; ShowMessage(ex.Message, true); }
         }
 
         private void ShowMessage(string text, bool error) { if (message != null) { message.Text = text; message.Foreground = Color(error ? "#F0B394" : "#8EA9BB"); } }

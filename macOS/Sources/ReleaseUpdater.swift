@@ -54,96 +54,73 @@ enum MacUpdateSignature {
 
 @MainActor
 final class ReleaseUpdater {
-    private static let recheckInterval: TimeInterval = 24 * 60 * 60
-    private static let retryInterval: TimeInterval = 60 * 60
     private let demo: Bool
     private var busy = false
-    private var manual = false
-    private var automatic = false
-    private var nextCheck = Date.distantPast
-    private var deferredVersion: String?
     private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
 
     init(demo: Bool) { self.demo = demo }
 
-    func setAutomaticChecks(_ enabled: Bool) {
-        automatic = enabled && !demo
-        checkAutomatically()
-    }
-
-    func checkAutomatically() {
-        guard automatic, !busy, Date() >= nextCheck else { return }
-        check(silent: true)
-    }
-
-    func check() { check(silent: false) }
-
-    private func check(silent: Bool) {
-        if !silent { manual = true }
+    func check() {
         guard !busy else { return }
         if demo {
-            if !silent { message("데모에서는 업데이트를 확인하지 않습니다.") }
-            manual = false
+            message("데모에서는 업데이트를 확인하지 않습니다.")
             return
         }
         busy = true
-        nextCheck = Date().addingTimeInterval(Self.retryInterval)
         Task {
-            defer { busy = false; manual = false }
+            defer { busy = false }
             do {
                 let release = try await latest()
-                nextCheck = Date().addingTimeInterval(Self.recheckInterval)
                 guard release.version.compare(version, options: .numeric) == .orderedDescending else {
-                    if manual { message("최신 버전입니다. (\(version))") }
+                    message("최신 버전입니다. (\(version))")
                     return
                 }
-                guard manual || (automatic && deferredVersion != release.version) else { return }
-                let installed = Bundle.main.bundleURL
-                let authorization = await installationAuthorization(release, installed: installed)
-                guard manual || automatic else { return }
                 let alert = NSAlert()
                 alert.messageText = "LumaDock \(release.version) 업데이트"
-                alert.informativeText = authorization != nil
-                    ? "다운로드와 서명 확인을 마치면 새 버전을 설치하고 LumaDock을 다시 엽니다."
-                    : "다운로드와 SHA-256 확인을 마치면 설치 디스크를 엽니다. LumaDock을 종료하고 새 버전을 응용 프로그램 폴더로 옮기세요."
-                alert.addButton(withTitle: authorization != nil ? "다운로드 및 설치" : "다운로드 및 열기")
+                alert.informativeText = "새 버전을 확인하고 설치한 뒤 LumaDock을 다시 엽니다."
+                alert.addButton(withTitle: "업데이트")
                 alert.addButton(withTitle: "나중에")
                 NSApp.activate(ignoringOtherApps: true)
-                if alert.runModal() == .alertFirstButtonReturn {
-                    manual = true
-                    let image = try await download(release)
-                    if let authorization {
-                        let updateVersion = release.version
-                        if try await Task.detached(operation: {
-                            try MacUpdateInstallation.install(image, version: updateVersion, replacing: installed, authorization: authorization)
-                        }).value {
-                            NSApp.terminate(nil)
-                            return
-                        }
-                    }
-                    guard NSWorkspace.shared.open(image) else { throw CocoaError(.fileReadUnknown) }
-                } else {
-                    deferredVersion = release.version
-                }
+                guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+                try await install(release)
+                NSApp.terminate(nil)
             } catch {
-                if manual { message("업데이트를 완료하지 못했습니다.", details: error.localizedDescription) }
+                message("업데이트를 완료하지 못했습니다.", details: error.localizedDescription)
             }
         }
     }
 
-    private func installationAuthorization(_ release: MacRelease, installed: URL) async -> MacUpdateInstallation.Authorization? {
-        let eligibility = await Task.detached { MacUpdateInstallation.eligibility(for: installed) }.value
+    private func install(_ release: MacRelease) async throws {
+        let installed = Bundle.main.bundleURL
+        let authorization = try await installationAuthorization(release, installed: installed)
+        let image = try await download(release)
+        defer { try? FileManager.default.removeItem(at: image.deletingLastPathComponent()) }
+        let version = release.version
+        try await Task.detached {
+            try MacUpdateInstallation.install(image, version: version, replacing: installed, authorization: authorization)
+        }.value
+    }
+
+    private func installationAuthorization(_ release: MacRelease, installed: URL) async throws -> MacUpdateInstallation.Authorization {
+        let eligibility = try await Task.detached { try MacUpdateInstallation.eligibility(for: installed) }.value
         switch eligibility {
         case .developerID(let team): return .developerID(team)
         case .adHoc:
-            guard let key = Bundle.main.object(forInfoDictionaryKey: "LumaDockUpdatePublicKey") as? String,
-                  let signature = release.checksumSignature, let digest = release.installer?.digest,
-                  let (data, response) = try? await URLSession.shared.data(
-                    for: URLRequest(url: signature.browser_download_url, timeoutInterval: 30)),
-                  (response as? HTTPURLResponse)?.statusCode == 200, data.count == signature.size else { return nil }
+            guard let key = Bundle.main.object(forInfoDictionaryKey: "LumaDockUpdatePublicKey") as? String else {
+                throw MacUpdateError.missingUpdateKey
+            }
+            guard let signature = release.checksumSignature, let digest = release.installer?.digest else {
+                throw MacUpdateError.releaseSignature
+            }
             let checksum = String(digest.dropFirst("sha256:".count)).lowercased()
-            return MacUpdateSignature.verifies(data, checksum: checksum, publicKey: key) ? .signedChecksum : nil
-        case .unavailable: return nil
+            let (data, response) = try await URLSession.shared.data(
+                for: URLRequest(url: signature.browser_download_url, timeoutInterval: 30))
+            guard (response as? HTTPURLResponse)?.statusCode == 200, data.count == signature.size,
+                  MacUpdateSignature.verifies(data, checksum: checksum, publicKey: key) else {
+                throw MacUpdateError.releaseSignature
+            }
+            return .signedChecksum
         }
     }
 
@@ -207,6 +184,7 @@ final class ReleaseUpdater {
 
 private enum MacUpdateError: LocalizedError {
     case noRelease, checksum, invalidApp, signature, diskImage, replacement
+    case installationLocation, installedSignature, missingUpdateKey, releaseSignature
 
     var errorDescription: String? {
         switch self {
@@ -215,14 +193,18 @@ private enum MacUpdateError: LocalizedError {
         case .invalidApp: return "설치 디스크의 앱 버전 또는 식별자가 올바르지 않습니다."
         case .signature: return "업데이트 앱의 서명을 확인할 수 없습니다."
         case .diskImage: return "설치 디스크를 마운트할 수 없습니다."
-        case .replacement: return "현재 앱을 교체할 수 없습니다."
+        case .replacement: return "현재 앱을 교체할 수 없습니다. LumaDock이 있는 폴더의 쓰기 권한을 확인해 주세요."
+        case .installationLocation: return "LumaDock을 설치할 수 있는 응용 프로그램 폴더로 옮긴 뒤 다시 실행해 주세요."
+        case .installedSignature: return "현재 앱의 서명을 확인할 수 없습니다. 공식 릴리스에서 LumaDock을 다시 설치해 주세요."
+        case .missingUpdateKey: return "현재 앱에 업데이트 검증 키가 없습니다. 공식 릴리스에서 최신 앱을 한 번 설치해 주세요."
+        case .releaseSignature: return "업데이트의 배포 서명을 확인할 수 없습니다. 잠시 후 업데이트 확인을 다시 실행해 주세요."
         }
     }
 }
 
 private enum MacUpdateInstallation {
     enum Eligibility {
-        case developerID(String), adHoc, unavailable
+        case developerID(String), adHoc
     }
 
     enum Authorization {
@@ -232,18 +214,21 @@ private enum MacUpdateInstallation {
     private static let identifier = "io.github.scott0318.LumaDock"
     private static let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate)
 
-    static func eligibility(for installed: URL) -> Eligibility {
+    static func eligibility(for installed: URL) throws -> Eligibility {
         let files = FileManager.default
         guard files.isWritableFile(atPath: installed.deletingLastPathComponent().path),
-              (try? installed.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
-              let code = staticCode(at: installed) else { return .unavailable }
+              (try? installed.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false else {
+            throw MacUpdateError.installationLocation
+        }
+        guard let code = staticCode(at: installed) else { throw MacUpdateError.installedSignature }
         if let team = developerTeam(of: code) { return .developerID(team) }
         let signatureFlags = signingInformation(for: code)?[kSecCodeInfoFlags as String] as? UInt32 ?? 0
-        if SecCodeSignatureFlags(rawValue: signatureFlags).contains(.adhoc) { return .adHoc }
-        return .unavailable
+        guard SecCodeSignatureFlags(rawValue: signatureFlags).contains(.adhoc),
+              SecStaticCodeCheckValidity(code, flags, nil) == errSecSuccess else { throw MacUpdateError.installedSignature }
+        return .adHoc
     }
 
-    static func install(_ image: URL, version: String, replacing installed: URL, authorization: Authorization) throws -> Bool {
+    static func install(_ image: URL, version: String, replacing installed: URL, authorization: Authorization) throws {
         let files = FileManager.default
         let mount = files.temporaryDirectory.appendingPathComponent("LumaDock-\(UUID().uuidString)", isDirectory: true)
         try files.createDirectory(at: mount, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -277,7 +262,7 @@ private enum MacUpdateInstallation {
             resources.quarantineProperties = quarantine
             try stagedApp.setResourceValues(resources)
         }
-        guard swap(installed, candidate) else { return false }
+        guard swap(installed, candidate) else { throw MacUpdateError.replacement }
         do {
             try relaunchAfterExit(installed, cleanup: stage)
             preserveBackup = true
@@ -285,7 +270,6 @@ private enum MacUpdateInstallation {
             preserveBackup = !swap(installed, candidate)
             throw MacUpdateError.replacement
         }
-        return true
     }
 
     private static func staticCode(at app: URL) -> SecStaticCode? {

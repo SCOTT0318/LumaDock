@@ -14,7 +14,6 @@ namespace MonitorControl
         public bool RestoreWidgets = true;
         public List<MonitorPreference> Monitors = new List<MonitorPreference>();
         public BrightnessPreferences Brightness = new BrightnessPreferences();
-        public bool CheckUpdatesOnStartup = true;
         public bool StartWithWindows = true;
         public bool StartInTray = true;
         public bool HdmiSafeMode = true;
@@ -160,7 +159,7 @@ namespace MonitorControl
 
         private static WidgetSettings Sanitize(WidgetSettings source)
         {
-            var result = new WidgetSettings { RestoreWidgets = source.RestoreWidgets, CheckUpdatesOnStartup = source.CheckUpdatesOnStartup,
+            var result = new WidgetSettings { RestoreWidgets = source.RestoreWidgets,
                 StartWithWindows = source.StartWithWindows, StartInTray = source.StartInTray, HdmiSafeMode = source.HdmiSafeMode };
             var knownMonitors = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var monitor in (source.Monitors ?? new List<MonitorPreference>()).Where(x => x != null))

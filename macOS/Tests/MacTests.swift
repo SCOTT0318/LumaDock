@@ -9,7 +9,7 @@ struct MacTests {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let prefs = AppPreferences(defaults: defaults, demo: true)
-        precondition(prefs.hdmiSafeMode && prefs.checkUpdatesOnStart && prefs.brightnessStep == 5)
+        precondition(prefs.hdmiSafeMode && prefs.brightnessStep == 5)
         precondition(!prefs.hotkeysEnabled && prefs.shortcut == .controlOption)
         precondition(prefs.externalMediaKeys && prefs.followSystemBrightness)
         precondition(Set(BrightnessShortcut.allCases.map(\.modifiers)).count == 3)

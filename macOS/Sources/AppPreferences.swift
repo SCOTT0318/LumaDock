@@ -6,7 +6,6 @@ final class AppPreferences: ObservableObject {
     let defaults: UserDefaults
     @Published var aliases: [String: String] { didSet { defaults.set(aliases, forKey: "aliases") } }
     @Published var startHidden: Bool { didSet { defaults.set(startHidden, forKey: "startHidden") } }
-    @Published var checkUpdatesOnStart: Bool { didSet { defaults.set(checkUpdatesOnStart, forKey: "checkUpdatesOnStart") } }
     @Published var hotkeysEnabled: Bool { didSet { defaults.set(hotkeysEnabled, forKey: "hotkeysEnabled") } }
     @Published var shortcut: BrightnessShortcut { didSet { defaults.set(shortcut.rawValue, forKey: "brightnessShortcut") } }
     @Published var externalMediaKeys: Bool { didSet { defaults.set(externalMediaKeys, forKey: "externalMediaKeys") } }
@@ -22,11 +21,10 @@ final class AppPreferences: ObservableObject {
     init(defaults: UserDefaults = .standard, demo: Bool = false) {
         self.defaults = defaults
         self.demo = demo
-        defaults.register(defaults: ["checkUpdatesOnStart": true, "brightnessStep": 5, "hdmiSafeMode": true,
+        defaults.register(defaults: ["brightnessStep": 5, "hdmiSafeMode": true,
                                      "externalMediaKeys": true, "followSystemBrightness": true])
         aliases = defaults.dictionary(forKey: "aliases") as? [String: String] ?? [:]
         startHidden = defaults.bool(forKey: "startHidden")
-        checkUpdatesOnStart = defaults.bool(forKey: "checkUpdatesOnStart")
         hotkeysEnabled = defaults.bool(forKey: "hotkeysEnabled")
         shortcut = defaults.string(forKey: "brightnessShortcut").flatMap(BrightnessShortcut.init(rawValue:)) ?? .controlOption
         externalMediaKeys = defaults.bool(forKey: "externalMediaKeys")

@@ -67,13 +67,12 @@ internal static class ControlSettingsTests
             string path = Path.Combine(directory, "settings.json"); var store = new SettingsStore(path);
             var settings = new WidgetSettings {
                 Monitors = new List<MonitorPreference> { new MonitorPreference { MonitorId = "panel-left", Alias = "작업용 모니터" }, new MonitorPreference { MonitorId = "panel-primary", Alias = "메인 화면" } },
-                Brightness = new BrightnessPreferences { Enabled = true, FollowWindows = false, UseHotkeys = false, Mode = "selected", SelectedMonitorIds = new List<string> { "panel-primary" }, StepPercent = 10 },
-                CheckUpdatesOnStartup = false
+                Brightness = new BrightnessPreferences { Enabled = true, FollowWindows = false, UseHotkeys = false, Mode = "selected", SelectedMonitorIds = new List<string> { "panel-primary" }, StepPercent = 10 }
             };
             store.Save(settings); var loaded = store.Load();
             Check(loaded.Monitors.Count == 2 && loaded.Monitors[0].Alias == "작업용 모니터", "Unicode monitor names persist across settings saves");
             Check(loaded.Brightness.Enabled && !loaded.Brightness.FollowWindows && !loaded.Brightness.UseHotkeys && loaded.Brightness.Mode == "selected" && loaded.Brightness.StepPercent == 10, "Brightness input preferences persist independently");
-            Check(loaded.Brightness.SelectedMonitorIds.SequenceEqual(new[] { "panel-primary" }) && !loaded.CheckUpdatesOnStartup, "Fixed monitor selection and update preference survive persistence");
+            Check(loaded.Brightness.SelectedMonitorIds.SequenceEqual(new[] { "panel-primary" }), "Fixed monitor selection survives persistence");
             settings.StartWithWindows = false; settings.StartInTray = false; store.Save(settings); loaded = store.Load();
             Check(!loaded.StartWithWindows && !loaded.StartInTray, "Disabled automatic and tray startup remain disabled after saving and loading");
             settings.StartWithWindows = true; settings.StartInTray = true; store.Save(settings); loaded = store.Load();
@@ -94,8 +93,10 @@ internal static class ControlSettingsTests
             Check(loaded.Brightness.StepPercent == 1, "Input step is bounded to at least one percent");
             settings.Brightness = null; settings.Monitors = null; store.Save(settings); loaded = store.Load();
             Check(loaded.Monitors.Count == 0 && loaded.Brightness != null && loaded.Brightness.StepPercent == 5, "Missing new preference groups become usable defaults");
-            File.WriteAllText(path, "{\"Version\":1,\"RestoreWidgets\":false,\"Widgets\":[]}"); loaded = store.Load();
-            Check(!loaded.RestoreWidgets && loaded.Brightness.Enabled && loaded.Brightness.FollowWindows && !loaded.Brightness.UseHotkeys && loaded.CheckUpdatesOnStartup, "Legacy widget-only settings enable native brightness keys and leave the optional shortcut off");
+            File.WriteAllText(path, "{\"Version\":1,\"RestoreWidgets\":false,\"Widgets\":[],\"CheckUpdatesOnStartup\":true}"); loaded = store.Load();
+            Check(!loaded.RestoreWidgets && loaded.Brightness.Enabled && loaded.Brightness.FollowWindows && !loaded.Brightness.UseHotkeys, "Legacy settings enable native brightness keys and leave the optional shortcut off");
+            store.Save(loaded);
+            Check(!File.ReadAllText(path).Contains("CheckUpdatesOnStartup"), "An old automatic-check setting is ignored and omitted on save");
             Check(loaded.StartWithWindows && loaded.StartInTray, "Legacy settings adopt automatic startup and tray-only launch defaults");
             Check(loaded.HdmiSafeMode, "Existing installations adopt HDMI safety mode without rewriting their settings on load");
             settings = new WidgetSettings { Monitors = Enumerable.Range(0, 80).Select(x => new MonitorPreference { MonitorId = "monitor-" + x, Alias = "alias" }).ToList(),

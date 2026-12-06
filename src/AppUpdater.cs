@@ -3,7 +3,6 @@ using System.Collections;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Net;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -15,7 +14,6 @@ using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Threading;
 
 namespace MonitorControl
 {
@@ -145,7 +143,7 @@ namespace MonitorControl
         }
         public static string InstallerArguments(string installedDirectory)
         {
-            if (String.IsNullOrEmpty(installedDirectory)) return "/SP-";
+            if (String.IsNullOrEmpty(installedDirectory)) throw new ArgumentException("설치 위치를 확인하지 못했습니다.");
             return "/SP- /SILENT /SUPPRESSMSGBOXES /NORESTART /RESTARTEXITCODE=" + RestartRequiredExitCode + " /DIR=" + QuoteArgument(installedDirectory);
         }
     }
@@ -158,71 +156,43 @@ namespace MonitorControl
         private readonly Action requestExit;
         private readonly string stagingDirectory;
         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
-        private readonly DispatcherTimer automaticChecks;
         private Window dialog;
-        private UpdateRelease available;
-        private Version lastNotifiedVersion;
-        private bool checking, manualCheckRequested, disposed;
-        public event Action<Version> UpdateAvailable;
+        private bool checking, disposed;
         public Version CurrentVersion { get { return UpdateProtocol.Normalize(Assembly.GetExecutingAssembly().GetName().Version); } }
 
         public AppUpdater(Window parent, bool demoMode, Action exit, string stagingDirectory = null)
         {
             owner = parent; demo = demoMode; requestExit = exit;
             this.stagingDirectory = Path.GetFullPath(stagingDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LumaDock", "Updates"));
-            automaticChecks = new DispatcherTimer(DispatcherPriority.Background, owner.Dispatcher) { Interval = TimeSpan.FromDays(1) };
-            automaticChecks.Tick += OnAutomaticCheck;
         }
 
-        public void SetAutomaticChecksEnabled(bool enabled)
+        public async Task CheckAsync()
         {
-            if (demo || disposed || automaticChecks.IsEnabled == enabled) return;
-            automaticChecks.IsEnabled = enabled;
-            if (enabled) OnAutomaticCheck(this, EventArgs.Empty);
-        }
-
-        private async void OnAutomaticCheck(object sender, EventArgs e)
-        {
-            await CheckAsync(true);
-        }
-
-        public void ShowAvailableUpdate()
-        {
-            if (dialog != null) dialog.Activate();
-            else if (available != null) ShowDialog(available, "새 버전을 사용할 수 있습니다.");
-        }
-
-        public async Task CheckAsync(bool silent = false)
-        {
-            if (disposed) return;
-            if (dialog != null) { if (!silent) dialog.Activate(); return; }
-            if (demo) { if (!silent) ShowDialog(null, "데모에서는 업데이트를 확인하지 않습니다."); return; }
-            manualCheckRequested |= !silent;
-            if (checking) return;
+            if (disposed || checking) return;
+            if (dialog != null) { dialog.Activate(); return; }
+            if (demo) { ShowDialog(null, "데모에서는 업데이트를 확인하지 않습니다."); return; }
             checking = true;
             try
             {
                 string json = await ReadTextAsync("https://api.github.com/repos/SCOTT0318/LumaDock/releases/latest", 2 * 1024 * 1024, lifetime.Token);
                 var release = UpdateProtocol.ParseRelease(json);
                 if (disposed) return;
-                available = UpdateProtocol.IsNewer(release.Version, CurrentVersion) ? release : null;
-                if (manualCheckRequested)
-                    ShowDialog(available, available == null ? "최신 버전입니다." : "새 버전을 사용할 수 있습니다.");
-                else if (automaticChecks.IsEnabled && available != null && available.Version != lastNotifiedVersion)
-                {
-                    lastNotifiedVersion = available.Version;
-                    var notify = UpdateAvailable;
-                    if (notify != null) notify(available.Version);
-                }
+                if (UpdateProtocol.IsNewer(release.Version, CurrentVersion))
+                    ShowDialog(release, "업데이트를 누르면 새 버전을 설치하고 LumaDock을 다시 엽니다.");
+                else
+                    ShowDialog(null, "최신 버전입니다.");
             }
             catch (OperationCanceledException) { }
-            catch (Exception ex) { if (manualCheckRequested && !disposed) ShowDialog(null, "업데이트 확인 실패\n" + FriendlyError(ex)); }
-            finally { checking = false; manualCheckRequested = false; }
+            catch (Exception ex) { if (!disposed) ShowDialog(null, "업데이트 확인 실패\n" + FriendlyError(ex)); }
+            finally { checking = false; }
         }
 
         private void ShowDialog(UpdateRelease release, string message)
         {
             if (disposed || dialog != null) return;
+            string destination = release == null ? "" : InstalledDirectory(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location));
+            if (release != null && String.IsNullOrEmpty(destination))
+                message = "앱에서 업데이트하려면 설치 프로그램으로 설치한 LumaDock을 실행하세요.";
             var window = new Window { Title = "업데이트 · LumaDock", Width = 520, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
                 WindowStartupLocation = owner.IsVisible ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
                 Background = GlassTheme.Canvas, Foreground = Color("#E7F1F6"), FontFamily = new FontFamily("Segoe UI, Malgun Gothic"), Icon = AppIdentity.WindowIcon() };
@@ -242,11 +212,11 @@ namespace MonitorControl
             CancellationTokenSource downloadCancellation = null;
             cancel.Click += delegate { if (downloadCancellation != null) downloadCancellation.Cancel(); window.Close(); };
             window.Closed += delegate { if (downloadCancellation != null) downloadCancellation.Cancel(); if (dialog == window) dialog = null; };
-            if (release != null)
+            if (!String.IsNullOrEmpty(destination))
             {
                 var notes = new Button { Content = "릴리스 보기", Padding = new Thickness(15, 9, 15, 9), Margin = new Thickness(8, 0, 0, 0) };
                 notes.Click += delegate { Process.Start(new ProcessStartInfo(release.ReleaseUrl) { UseShellExecute = true }); }; actions.Children.Add(notes);
-                var install = new Button { Content = "다운로드 및 설치", Padding = new Thickness(16, 9, 16, 9), Margin = new Thickness(8, 0, 0, 0) };
+                var install = new Button { Content = "업데이트", Padding = new Thickness(16, 9, 16, 9), Margin = new Thickness(8, 0, 0, 0) };
                 var style = window.TryFindResource("PrimaryButton") as Style; if (style != null) install.Style = style; actions.Children.Add(install);
                 install.Click += async delegate {
                     if (downloadCancellation != null) return;
@@ -259,7 +229,7 @@ namespace MonitorControl
                             progress.Value = p;
                             state.Text = p < 100 ? "다운로드 " + (int)p + "%" : "설치 파일을 확인하는 중…";
                         });
-                        await PrepareInstallAsync(release, reporter, downloadCancellation.Token);
+                        await PrepareInstallAsync(release, destination, reporter, downloadCancellation.Token);
                         requestExit();
                     }
                     catch (OperationCanceledException) { if (dialog == window) { state.Text = "다운로드 취소됨"; install.IsEnabled = true; notes.IsEnabled = true; } }
@@ -270,7 +240,7 @@ namespace MonitorControl
             window.Show();
         }
 
-        private async Task PrepareInstallAsync(UpdateRelease release, IProgress<double> progress, CancellationToken token)
+        private async Task PrepareInstallAsync(UpdateRelease release, string destination, IProgress<double> progress, CancellationToken token)
         {
             string manifest = await ReadTextAsync(release.ChecksumUrl, 64 * 1024, token);
             string expected = UpdateProtocol.ManifestChecksum(manifest, release.InstallerName);
@@ -288,7 +258,7 @@ namespace MonitorControl
                 if (new FileInfo(partial).Length != release.InstallerSize || actual != expected) throw new InvalidDataException("설치 파일 검증에 실패했습니다. 다시 시도하세요.");
                 token.ThrowIfCancellationRequested();
                 File.Move(partial, installer);
-                LaunchHelper(installer, expected);
+                LaunchHelper(installer, expected, destination);
             }
             catch
             {
@@ -299,13 +269,12 @@ namespace MonitorControl
             }
         }
 
-        private void LaunchHelper(string installer, string checksum)
+        private void LaunchHelper(string installer, string checksum, string destination)
         {
             string directory = Path.GetDirectoryName(installer);
             string helper = Path.Combine(directory, HelperName);
             string source = Assembly.GetExecutingAssembly().Location; File.Copy(source, helper);
             if (File.Exists(source + ".config")) File.Copy(source + ".config", helper + ".config");
-            string destination = InstalledDirectory(Path.GetDirectoryName(source));
             string args;
             using (var parent = Process.GetCurrentProcess())
                 args = "--apply-update " + parent.Id + " " + parent.StartTime.ToFileTimeUtc() + " " + UpdateProtocol.QuoteArgument(installer) + " "
@@ -337,7 +306,7 @@ namespace MonitorControl
                 if (!String.Equals(Path.GetFileName(original), "LumaDock.exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(original)) throw new InvalidDataException("원래 앱 경로를 찾지 못했습니다.");
                 restartApp = true;
                 stagedInstaller = installer;
-                if (target.Length > 0 && !String.Equals(InstalledDirectory(Path.GetDirectoryName(original)), target, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("설치 위치를 확인하지 못했습니다.");
+                if (String.IsNullOrEmpty(target) || !String.Equals(InstalledDirectory(Path.GetDirectoryName(original)), target, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("설치 위치를 확인하지 못했습니다.");
                 WaitForAppExit(parentId, parentStartTime);
                 // Keep the verified file read-only while Inno Setup extracts and reads its payload.
                 using (var file = File.OpenRead(installer))
@@ -357,7 +326,6 @@ namespace MonitorControl
                             throw new InvalidOperationException("Windows를 다시 시작한 후 업데이트를 다시 시도하세요.");
                         else if (setup.ExitCode != 0)
                             throw new InvalidOperationException("설치가 완료되지 않았습니다. (" + setup.ExitCode + ")");
-                        else restartApp = target.Length > 0;
                     }
                 }
             }
@@ -489,7 +457,6 @@ namespace MonitorControl
         {
             if (disposed) return;
             disposed = true;
-            automaticChecks.Stop();
             lifetime.Cancel();
             if (dialog != null) dialog.Close();
             lifetime.Dispose();

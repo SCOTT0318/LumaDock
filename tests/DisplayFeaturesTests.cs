@@ -118,7 +118,6 @@ internal static class DisplayFeaturesTests
         Named<CheckBox>(editor, "기본 밝기 단축키 사용").IsChecked = true;
         Named<ComboBox>(editor, "밝기 조절 대상").SelectedValue = "all";
         Named<Slider>(editor, "밝기 조절 단계").Value = 7;
-        Named<CheckBox>(editor, "자동으로 업데이트 확인").IsChecked = false;
         Click(editor, "디스플레이 설정 저장");
         Check(Settings().Brightness.Enabled && Settings().Brightness.FollowWindows && Settings().Brightness.UseHotkeys && Settings().Brightness.Mode == "all" && Settings().Brightness.StepPercent == 7, "The all-monitor keyboard mode, input sources and step save together");
         Named<TextBox>(editor, "모니터 이름 DISPLAY1").Text = "연결 변경 전 초안";
@@ -230,9 +229,14 @@ internal static class DisplayFeaturesTests
         Click(flyout, "밝기 설정"); await WaitFor(() => Field<Window>("settingsWindow") != null && Field<Window>("settingsWindow").IsVisible);
         editor = Field<Window>("settingsWindow"); editor.UpdateLayout();
         Check(window.IsVisible && !flyout.IsVisible && editor.IsVisible, "The flyout opens the full settings window only through its explicit settings action");
-        Check(Named<Button>(editor, "업데이트 확인").IsEnabled && Named<CheckBox>(editor, "자동으로 업데이트 확인").IsChecked == false, "The settings window provides manual updates and preserves the automatic-check preference");
-        var updater = Field<AppUpdater>("updater"); await updater.CheckAsync(true);
-        Check(Field<Window>(updater, "dialog") == null && updater.CurrentVersion == UpdateProtocol.Normalize(typeof(MainWindow).Assembly.GetName().Version), "Demo startup update checks return without network access or modal dialogs");
+        Check(Named<Button>(editor, "업데이트 확인").IsEnabled && !Descendants<CheckBox>(editor).Any(x => AutomationProperties.GetName(x) == "자동으로 업데이트 확인"), "The settings window exposes only manual update checks");
+        var updater = Field<AppUpdater>("updater");
+        Check(Field<Window>(updater, "dialog") == null, "Demo startup leaves the manual updater idle");
+        Click(editor, "업데이트 확인");
+        await WaitFor(() => Field<Window>(updater, "dialog") != null && Field<Window>(updater, "dialog").IsVisible);
+        var updateDialog = Field<Window>(updater, "dialog"); updateDialog.UpdateLayout();
+        Check(Descendants<TextBlock>(updateDialog).Any(x => x.Text == "데모에서는 업데이트를 확인하지 않습니다.") && updater.CurrentVersion == UpdateProtocol.Normalize(typeof(MainWindow).Assembly.GetName().Version), "The manual demo check reports its state without using the network");
+        updateDialog.Close();
         editor.Close();
         first.IsHdmi = true;
         Invoke(window, "RenderMonitorList"); Invoke(window, "SelectMonitor", first); window.UpdateLayout();

@@ -647,7 +647,6 @@ private final class PreferenceDraft: ObservableObject {
     @Published var aliases: [String: String]
     @Published var login: Bool
     @Published var menuOnly: Bool
-    @Published var autoUpdate: Bool
     @Published var safeMode: Bool
     @Published var followSystemBrightness: Bool
     @Published var shortcut: BrightnessShortcut
@@ -663,7 +662,6 @@ private final class PreferenceDraft: ObservableObject {
         aliases = preferences.aliases
         login = preferences.loginEnabled
         menuOnly = preferences.startHidden
-        autoUpdate = preferences.checkUpdatesOnStart
         safeMode = preferences.hdmiSafeMode
         followSystemBrightness = preferences.followSystemBrightness
         keyboard = preferences.hotkeysEnabled
@@ -719,9 +717,8 @@ private struct DisplayPreferencesView: View {
                     Toggle("Mac 로그인 시 자동 실행", isOn: $draft.login)
                     Toggle("메뉴 막대에서 시작", isOn: $draft.menuOnly)
                     Divider().padding(.vertical, 6)
-                    Text("업데이트").font(.headline)
                     HStack {
-                        Toggle("실행 시 및 매일 업데이트 확인", isOn: $draft.autoUpdate)
+                        Text("업데이트").font(.headline)
                         Spacer()
                         Button("업데이트 확인", action: checkUpdates).lumaGlassButton()
                     }
@@ -815,7 +812,6 @@ private struct DisplayPreferencesView: View {
                 return name.isEmpty ? nil : name
             }
             preferences.startHidden = draft.menuOnly
-            preferences.checkUpdatesOnStart = draft.autoUpdate
             preferences.followSystemBrightness = draft.followSystemBrightness
             preferences.shortcut = draft.shortcut
             if draft.mediaKeys && !preferences.externalMediaKeys { preferences.requestMediaKeyAccess() }

@@ -66,7 +66,6 @@ namespace MonitorControl
             brightnessTimer = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(35) };
             brightnessTimer.Tick += delegate { brightnessTimer.Stop(); if (!applyingBrightness) ApplyPendingBrightness(); };
             updater = new AppUpdater(this, demo, RequestExit);
-            updater.UpdateAvailable += NotifyUpdateAvailable;
             flyout = new BrightnessFlyout(service, view.Resources, SetStatus, RefreshAsync, ShowWindow, ShowDisplaySettings);
             service.FeatureChanged += OnFeatureChanged;
             service.FeatureChanging += OnFeatureChanging;
@@ -109,7 +108,6 @@ namespace MonitorControl
             if (closing) return;
             if (startupError != null) SetStatus(startupError);
             if (!String.IsNullOrEmpty(previewDirectory)) await RenderPreviews();
-            else updater.SetAutomaticChecksEnabled(widgets.Settings.CheckUpdatesOnStartup);
         }
 
         private void ApplyStartupRegistration()
@@ -304,16 +302,7 @@ namespace MonitorControl
             menu.Items.Add("종료", null, delegate { RequestExit(); });
             tray.ContextMenuStrip = menu;
             tray.MouseClick += delegate(object sender, Forms.MouseEventArgs e) { if (e.Button == Forms.MouseButtons.Left) ToggleBrightnessFlyout(); };
-            tray.BalloonTipClicked += delegate { updater.ShowAvailableUpdate(); };
             Icon = AppIdentity.WindowIcon();
-        }
-
-        private void NotifyUpdateAvailable(Version version)
-        {
-            if (tray == null || !tray.Visible) return;
-            string number = UpdateProtocol.VersionText(version);
-            tray.Text = "LumaDock · 업데이트 " + number;
-            tray.ShowBalloonTip(8000, "LumaDock 업데이트", number + " 버전이 나왔습니다. 알림을 클릭해 설치할 수 있습니다.", Forms.ToolTipIcon.Info);
         }
 
         private sealed class TrayColors : Forms.ProfessionalColorTable
@@ -370,7 +359,6 @@ namespace MonitorControl
                     ? "설정 저장됨 · 다른 앱이 단축키를 사용 중이어서 등록하지 못했습니다."
                     : "설정 저장됨");
                 if (safetyChanged) { displayTimer.Stop(); displayTimer.Start(); }
-                if (String.IsNullOrEmpty(previewDirectory)) updater.SetAutomaticChecksEnabled(widgets.Settings.CheckUpdatesOnStartup);
             }, IdentifyMonitor, async delegate { await updater.CheckAsync(); }) { Owner = this };
             settingsWindow.Closed += delegate { settingsWindow = null; };
             settingsWindow.Show();

@@ -86,7 +86,6 @@ final class LumaDockDelegate: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
             .delay(for: .seconds(1), scheduler: RunLoop.main).sink { [weak self] _ in
                 self?.controller.refresh(automatic: true)
-                self?.updater.checkAutomatically()
             }
             .store(in: &observations)
         if #available(macOS 14, *), !demo {
@@ -98,12 +97,6 @@ final class LumaDockDelegate: NSObject, NSApplicationDelegate {
         let loginLaunch = NSAppleEventManager.shared().currentAppleEvent?
             .paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
         if !arguments.contains("--background") && !loginLaunch && (demo || !preferences.startHidden) { interface.showMainWindow() }
-        if !demo {
-            preferences.$checkUpdatesOnStart.removeDuplicates().receive(on: DispatchQueue.main)
-                .sink { [weak self] in self?.updater.setAutomaticChecks($0) }.store(in: &observations)
-            Timer.publish(every: 60 * 60, tolerance: 60, on: .main, in: .common).autoconnect()
-                .sink { [weak self] _ in self?.updater.checkAutomatically() }.store(in: &observations)
-        }
     }
 
     private func handleBrightnessKey(_ direction: Int) {
