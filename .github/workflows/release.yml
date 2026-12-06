@@ -63,7 +63,7 @@ jobs:
           MACOS_NOTARY_KEY_ID: ${{ github.ref_type == 'tag' && secrets.MACOS_NOTARY_KEY_ID || '' }}
           MACOS_NOTARY_ISSUER: ${{ github.ref_type == 'tag' && secrets.MACOS_NOTARY_ISSUER || '' }}
         run: bash .github/scripts/build-macos-release.sh
-      - name: Sign the macOS update checksum
+      - name: Sign the macOS update checksum and Sparkle archive
         if: github.ref_type == 'tag'
         shell: bash
         env:
@@ -78,7 +78,10 @@ jobs:
           fi
           manifest=artifacts/macOS/SHA256SUMS-macOS.txt
           plist=artifacts/macOS/LumaDock.app/Contents/Info.plist
+          dmg="artifacts/macOS/LumaDock-$RELEASE_VERSION-macOS-universal.dmg"
           xcrun swift .github/scripts/sign-macos-update.swift "$manifest" "$plist" > "$manifest.sig"
+          xcrun swift .github/scripts/generate-macos-appcast.swift "$dmg" "$plist" "$RELEASE_VERSION" \
+            --release "$GITHUB_REPOSITORY" > artifacts/macOS/appcast.xml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: LumaDock-macOS
@@ -86,6 +89,7 @@ jobs:
             artifacts/macOS/LumaDock-${{ needs.version.outputs.number }}-macOS-universal.dmg
             artifacts/macOS/SHA256SUMS-macOS.txt
             artifacts/macOS/SHA256SUMS-macOS.txt.sig
+            artifacts/macOS/appcast.xml
           if-no-files-found: error
           overwrite: true
           retention-days: 14

@@ -18,6 +18,13 @@ elif [[ "$GITHUB_REPOSITORY" == SCOTT0318/LumaDock ]]; then
     echo "Missing macOS update checksum signature." >&2
     exit 1
 fi
+appcast="release-artifacts/LumaDock-macOS/appcast.xml"
+if [[ -s "$appcast" ]]; then
+    unified_macos_files+=("$appcast")
+elif [[ "$GITHUB_REPOSITORY" == SCOTT0318/LumaDock ]]; then
+    echo "Missing signed Sparkle update feed." >&2
+    exit 1
+fi
 
 check_package() {
     local installer=$1 manifest=$2

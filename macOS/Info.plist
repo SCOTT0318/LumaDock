@@ -18,11 +18,16 @@
             <key>CFBundleTypeRole</key><string>Viewer</string>
         </dict>
     </array>
-    <key>LumaDockUpdatePublicKey</key><string>n8X5OMAyGuQofI6lhtVrBcYJB9dRYKWgmhUPt5v0jg0=</string>
+    <key>LumaDockUpdatePublicKey</key><string>$(LUMADOCK_UPDATE_PUBLIC_KEY)</string>
     <key>LSMinimumSystemVersion</key><string>$(MACOSX_DEPLOYMENT_TARGET)</string>
     <key>LSFileQuarantineEnabled</key><true/>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
     <key>LSMultipleInstancesProhibited</key><true/>
+    <key>SUFeedURL</key><string>$(LUMADOCK_SPARKLE_FEED_URL)</string>
+    <key>SUPublicEDKey</key><string>$(LUMADOCK_UPDATE_PUBLIC_KEY)</string>
+    <key>SUEnableAutomaticChecks</key><false/>
+    <key>SUAllowsAutomaticUpdates</key><false/>
+    <key>SUVerifyUpdateBeforeExtraction</key><true/>
 </dict>
 </plist>

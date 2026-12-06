@@ -70,34 +70,15 @@ struct MacTests {
         controller.set(.input, value: 17, on: id)
         precondition(current(.input) == 17)
         precondition(controller.monitors[1].features.first { $0.kind == .brightness }?.current == 72)
-        let name = "LumaDock-1.0.4-macOS-universal.dmg"
-        let tag = "macos-v1.0.4"
-        let digest = "sha256:" + String(repeating: "a", count: 64)
-        func release(_ url: String, _ tagName: String = tag, draft: Bool = false, prerelease: Bool = false,
-                     hash: String? = digest) -> MacRelease {
-            MacRelease(tag_name: tagName, draft: draft, prerelease: prerelease,
-                       assets: [.init(name: name, size: 40, digest: hash, browser_download_url: URL(string: url)!)])
-        }
-        let url = MacRelease.root + tag + "/" + name
-        let legacy = release(url)
-        let unified = release(MacRelease.root + "v1.0.4/" + name, "v1.0.4")
-        precondition(legacy.installer?.name == name && unified.installer?.name == name)
-        precondition(MacRelease.latest(in: [unified, legacy])?.tag_name == "v1.0.4")
-        precondition(MacRelease.latest(in: [legacy, unified])?.tag_name == "v1.0.4")
-        precondition(release(url, draft: true).installer == nil)
-        precondition(release(url, prerelease: true).installer == nil)
-        precondition(release(url, hash: nil).installer == nil)
-        precondition(release(url, "v1.0.4").installer == nil)
-        precondition(release(url.replacingOccurrences(of: "github.com", with: "example.org")).installer == nil)
-        let checksum = String(repeating: "a", count: 64)
-        let key = Curve25519.Signing.PrivateKey()
-        let publicKey = key.publicKey.rawRepresentation.base64EncodedString()
-        let signature = try key.signature(for: Data(checksum.utf8)).base64EncodedString()
-        let signedChecksum = Data((signature + "\n").utf8)
-        precondition(MacUpdateSignature.verifies(signedChecksum, checksum: checksum, publicKey: publicKey))
-        precondition(!MacUpdateSignature.verifies(signedChecksum, checksum: String(repeating: "b", count: 64), publicKey: publicKey))
-        precondition(!MacUpdateSignature.verifies(signedChecksum, checksum: checksum, publicKey: "invalid"))
-        precondition(!MacUpdateSignature.verifies(Data(), checksum: checksum, publicKey: publicKey))
-        print("macOS preference, display, WidgetKit routing and update checks passed.")
+        let app = Bundle(path: CommandLine.arguments[1])!
+        let feed = app.object(forInfoDictionaryKey: "SUFeedURL") as? String
+        precondition(feed == "https://github.com/SCOTT0318/LumaDock/releases/latest/download/appcast.xml")
+        precondition(app.object(forInfoDictionaryKey: "SUEnableAutomaticChecks") as? Bool == false)
+        precondition(app.object(forInfoDictionaryKey: "SUAllowsAutomaticUpdates") as? Bool == false)
+        precondition(app.object(forInfoDictionaryKey: "SUVerifyUpdateBeforeExtraction") as? Bool == true)
+        let updateKey = app.object(forInfoDictionaryKey: "SUPublicEDKey") as! String
+        precondition(updateKey == app.object(forInfoDictionaryKey: "LumaDockUpdatePublicKey") as? String)
+        _ = try Curve25519.Signing.PublicKey(rawRepresentation: Data(base64Encoded: updateKey)!)
+        print("macOS preferences, displays, WidgetKit routing and Sparkle configuration checks passed.")
     }
 }
