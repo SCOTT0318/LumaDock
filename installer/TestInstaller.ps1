@@ -65,6 +65,13 @@ try {
     } finally { [System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell) | Out-Null }
     $sentinelPath = Join-Path $customInstall 'user-file-keep.txt'
     [System.IO.File]::WriteAllText($sentinelPath,'Uninstall must preserve this unrelated user file.')
+    $verifiedSetup = [System.IO.File]::OpenRead($testSetup)
+    try {
+        Run-InstallerProcess $testSetup @('/SP-','/SILENT','/SUPPRESSMSGBOXES','/NORESTART','/RESTARTEXITCODE=3010',('/DIR="{0}"' -f $customInstall),'/TASKS="desktopicon,startmenuicon"',('/LOG="{0}"' -f (Join-Path $testRoot 'install-update.log')))
+    } finally { $verifiedSetup.Dispose() }
+    Assert-Installer (Test-Path -LiteralPath $appPath) 'Silent update using a verified installer handle retains the installed app path'
+    Assert-Installer (-not (Test-Path -LiteralPath (Join-Path $customInstall 'LumaDock\LumaDock.exe'))) 'Silent update does not append a second LumaDock directory'
+    Assert-Installer (Test-Path -LiteralPath $sentinelPath) 'Silent update preserves unrelated files in the installation directory'
     Run-InstallerProcess (Join-Path $customInstall 'unins000.exe') @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="{0}"' -f (Join-Path $testRoot 'uninstall-selected.log')))
     Wait-UntilRemoved $appPath
     Assert-Installer (-not (Test-Path -LiteralPath $appPath)) 'Uninstall removes the application payload'

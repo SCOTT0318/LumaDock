@@ -8,6 +8,10 @@ final class AppPreferences: ObservableObject {
     @Published var startHidden: Bool { didSet { defaults.set(startHidden, forKey: "startHidden") } }
     @Published var checkUpdatesOnStart: Bool { didSet { defaults.set(checkUpdatesOnStart, forKey: "checkUpdatesOnStart") } }
     @Published var hotkeysEnabled: Bool { didSet { defaults.set(hotkeysEnabled, forKey: "hotkeysEnabled") } }
+    @Published var shortcut: BrightnessShortcut { didSet { defaults.set(shortcut.rawValue, forKey: "brightnessShortcut") } }
+    @Published var externalMediaKeys: Bool { didSet { defaults.set(externalMediaKeys, forKey: "externalMediaKeys") } }
+    @Published var shortcutStatus = ""
+    @Published var mediaKeyStatus = ""
     @Published var followSystemBrightness: Bool { didSet { defaults.set(followSystemBrightness, forKey: "followSystemBrightness") } }
     @Published var brightnessTarget: String { didSet { defaults.set(brightnessTarget, forKey: "brightnessTarget") } }
     @Published var selectedTargets: Set<String> { didSet { defaults.set(Array(selectedTargets), forKey: "selectedTargets") } }
@@ -18,16 +22,23 @@ final class AppPreferences: ObservableObject {
     init(defaults: UserDefaults = .standard, demo: Bool = false) {
         self.defaults = defaults
         self.demo = demo
-        defaults.register(defaults: ["checkUpdatesOnStart": true, "brightnessStep": 5, "hdmiSafeMode": true])
+        defaults.register(defaults: ["checkUpdatesOnStart": true, "brightnessStep": 5, "hdmiSafeMode": true,
+                                     "externalMediaKeys": true, "followSystemBrightness": true])
         aliases = defaults.dictionary(forKey: "aliases") as? [String: String] ?? [:]
         startHidden = defaults.bool(forKey: "startHidden")
         checkUpdatesOnStart = defaults.bool(forKey: "checkUpdatesOnStart")
         hotkeysEnabled = defaults.bool(forKey: "hotkeysEnabled")
+        shortcut = defaults.string(forKey: "brightnessShortcut").flatMap(BrightnessShortcut.init(rawValue:)) ?? .controlOption
+        externalMediaKeys = defaults.bool(forKey: "externalMediaKeys")
         followSystemBrightness = defaults.bool(forKey: "followSystemBrightness")
         brightnessTarget = defaults.string(forKey: "brightnessTarget") ?? "all"
         selectedTargets = Set(defaults.stringArray(forKey: "selectedTargets") ?? [])
         brightnessStep = min(20, max(1, defaults.integer(forKey: "brightnessStep")))
         hdmiSafeMode = defaults.bool(forKey: "hdmiSafeMode")
+    }
+
+    func requestMediaKeyAccess() {
+        if !demo && !CGPreflightListenEventAccess() { _ = CGRequestListenEventAccess() }
     }
 
     var loginEnabled: Bool {

@@ -30,7 +30,10 @@ $outputDirectory = Join-Path $projectRoot 'artifacts'
 $installerName = "LumaDock-$version.exe"
 $installer = Join-Path $outputDirectory $installerName
 $installerMetadata = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($installer)
-if ($installerMetadata.FileVersion -ne "$version.0") { throw 'The installer version does not match the application.' }
+$installerVersion = '{0}.{1}.{2}.{3}' -f $installerMetadata.FileMajorPart, $installerMetadata.FileMinorPart, $installerMetadata.FileBuildPart, $installerMetadata.FilePrivatePart
+if ($installerVersion -ne "$version.0") {
+    throw "Expected installer file version $version.0, got $installerVersion (text: '$($installerMetadata.FileVersion)', product: '$($installerMetadata.ProductVersion)')."
+}
 $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
 "$hash  $installerName" | Set-Content -LiteralPath (Join-Path $outputDirectory 'SHA256SUMS.txt') -Encoding ASCII
 Write-Output "Built: $installer"

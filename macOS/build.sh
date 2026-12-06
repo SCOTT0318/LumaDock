@@ -1,72 +1,78 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# Full Xcode includes the Intel back-deployment libraries on Apple Silicon hosts.
 if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app/Contents/Developer ]]; then
     export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
-version="$(cat macOS/VERSION)"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+version="$(awk '$1 == "MARKETING_VERSION" { print $3 }' macOS/Version.xcconfig)"
+if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ||
+      "$version" != "${1:-$version}" ]]; then
+    echo "macOS version $version does not match the release version ${1:-$version}." >&2
+    exit 1
+fi
 output="$PWD/artifacts/macOS"
 mkdir -p "$output"
-work="$(mktemp -d "${TMPDIR:-/tmp}/lumadock-build.XXXXXXXX")"
+work="$(mktemp -d "$output/.build.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
-sdk="$(xcrun --sdk macosx --show-sdk-path)"
-app="$work/image/LumaDock.app"
-contents="$app/Contents"
-mkdir -p "$contents/MacOS" "$contents/Resources" "$work/LumaDock.iconset"
-sed "s/VERSION_PLACEHOLDER/$version/g" macOS/Info.plist > "$contents/Info.plist"
-plutil -lint "$contents/Info.plist"
-
-# Render each Finder representation from the original Windows application artwork.
-for size in 16 32 128 256 512; do
-    for scale in 1 2; do
-        suffix=""
-        if [[ "$scale" == 2 ]]; then suffix="@2x"; fi
-        pixels=$((size * scale))
-        sips -s format png -z "$pixels" "$pixels" assets/MonitorControl.png --out "$work/LumaDock.iconset/icon_${size}x${size}${suffix}.png" >/dev/null
-    done
-done
-iconutil -c icns "$work/LumaDock.iconset" -o "$contents/Resources/LumaDock.icns"
-
-bridge=macOS/Native/DisplayBridge.h
-frameworks=(-framework AppKit -framework Carbon -framework IOKit -framework ApplicationServices -framework ServiceManagement)
-sources=(macOS/Sources/*.swift)
-for arch in arm64 x86_64; do
-    target="$arch-apple-macos13.0"
-    xcrun clang -target "$target" -isysroot "$sdk" -Wall -Wextra -O2 -c macOS/Native/DisplayBridge.c -o "$work/$arch.o"
-    xcrun swiftc -swift-version 5 -O -target "$target" -sdk "$sdk" -module-cache-path "$work/modules" \
-        -import-objc-header "$bridge" "${sources[@]}" "$work/$arch.o" "${frameworks[@]}" -o "$work/LumaDock-$arch"
-done
-xcrun lipo -create "$work/LumaDock-arm64" "$work/LumaDock-x86_64" -output "$contents/MacOS/LumaDock"
-for arch in arm64 x86_64; do
-    xcrun lipo "$contents/MacOS/LumaDock" -verify_arch "$arch"
-done
-
-# Each build exercises the same app settings, demo display controller and update validation used by the bundle.
-arch="$(uname -m)"
-xcrun swiftc -swift-version 5 -target "$arch-apple-macos13.0" -sdk "$sdk" -module-cache-path "$work/modules" \
-    -import-objc-header "$bridge" macOS/Sources/{AppPreferences,DisplayController,ReleaseUpdater}.swift \
-    macOS/Tests/MacTests.swift "$work/$arch.o" "${frameworks[@]}" -o "$work/mac-tests"
-"$work/mac-tests"
 
 identity="${DEVELOPER_ID_APPLICATION:--}"
-sign=(--force --options runtime --sign "$identity")
-if [[ "$identity" != "-" ]]; then sign+=(--timestamp); fi
-codesign "${sign[@]}" "$app"
-codesign --verify --strict --all-architectures "$app"
+sign_settings=("CODE_SIGN_IDENTITY=$identity")
+if [[ "$identity" == "-" ]]; then
+    sign_settings+=("OTHER_CODE_SIGN_FLAGS=--options runtime")
+else
+    sign_settings+=("OTHER_CODE_SIGN_FLAGS=--timestamp")
+fi
+
+# Xcode builds the widget first, extracts App Intents metadata and signs each nested product.
+xcodebuild -quiet -project macOS/LumaDock.xcodeproj -scheme LumaDock -configuration Release \
+    -destination 'generic/platform=macOS' -derivedDataPath "$work/build" \
+    'ARCHS=arm64 x86_64' ONLY_ACTIVE_ARCH=NO "${sign_settings[@]}" build
+
+app="$work/image/LumaDock.app"
+mkdir -p "$work/image"
+ditto "$work/build/Build/Products/Release/LumaDock.app" "$app"
+ext="$app/Contents/PlugIns/LumaDockWidgets.appex"
+for bundle in "$app" "$ext"; do
+    info="$bundle/Contents/Info.plist"
+    [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$info")" == "$version" ]]
+    [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$info")" == "$version" ]]
+    executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$info")"
+    for arch in arm64 x86_64; do
+        xcrun lipo "$bundle/Contents/MacOS/$executable" -verify_arch "$arch"
+    done
+    codesign --verify --strict --all-architectures "$bundle"
+    [[ -s "$bundle/Contents/Resources/Metadata.appintents/extract.actionsdata" ]]
+done
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$ext/Contents/Info.plist")" == com.apple.widgetkit-extension ]]
+codesign --verify --strict --deep --all-architectures "$app"
+
+# Exercise display control, preferences and update checks with the demo backend.
+sdk="$(xcrun --sdk macosx --show-sdk-path)"
+host_target="$(uname -m)-apple-macos13.0"
+xcrun clang -target "$host_target" -isysroot "$sdk" -O2 -c macOS/Native/DisplayBridge.c -o "$work/bridge.o"
+xcrun swiftc -swift-version 5 -target "$host_target" -sdk "$sdk" -module-cache-path "$work/modules" \
+    -import-objc-header macOS/Native/DisplayBridge.h macOS/Sources/{AppPreferences,BrightnessKeys,DisplayController,MonitorWidgetHost,ReleaseUpdater}.swift \
+    macOS/Shared/MonitorWidgetSnapshot.swift \
+    macOS/Tests/MacTests.swift "$work/bridge.o" -framework AppKit -framework IOKit -framework ApplicationServices \
+    -framework ServiceManagement -framework Carbon -framework WidgetKit -o "$work/mac-tests"
+"$work/mac-tests"
+
 ln -s /Applications "$work/image/Applications"
 name="LumaDock-$version-macOS-universal.dmg"
 hdiutil create -quiet -volname "LumaDock $version" -srcfolder "$work/image" -fs HFS+ -format UDZO "$work/$name"
 if [[ "$identity" != "-" ]]; then
-    codesign "${sign[@]}" "$work/$name"
+    codesign --force --timestamp --sign "$identity" "$work/$name"
     if [[ -n "${NOTARY_PROFILE:-}" ]]; then
-        xcrun notarytool submit "$work/$name" --keychain-profile "$NOTARY_PROFILE" --wait
+        notary_args=(--keychain-profile "$NOTARY_PROFILE")
+        if [[ -n "${NOTARY_KEYCHAIN:-}" ]]; then notary_args+=(--keychain "$NOTARY_KEYCHAIN"); fi
+        xcrun notarytool submit "$work/$name" "${notary_args[@]}" --wait
         xcrun stapler staple "$work/$name"
         xcrun stapler validate "$work/$name"
     fi
 fi
 hdiutil verify "$work/$name" >/dev/null
-mv "$work/$name" "$output/$name"
-(cd "$output" && shasum -a 256 "$name" > SHA256SUMS-macOS.txt)
+(cd "$work" && shasum -a 256 "$name" > SHA256SUMS-macOS.txt)
+if [[ -e "$output/LumaDock.app" ]]; then mv "$output/LumaDock.app" "$work/previous.app"; fi
+mv "$app" "$output/LumaDock.app"
+mv "$work/$name" "$work/SHA256SUMS-macOS.txt" "$output/"
 echo "$output/$name"

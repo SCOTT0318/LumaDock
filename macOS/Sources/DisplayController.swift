@@ -144,11 +144,15 @@ struct DockMonitor: Identifiable, Sendable {
     var reportedCodes: [UInt8] = []
     fileprivate var connection: DisplayConnection?
 
-    fileprivate func discovered(safeHDMI: Bool, previous: DockMonitor?) -> DockMonitor {
-        var monitor = self
+    fileprivate func readAppleBrightness() -> Int? {
         var brightness: Float = 0
-        if LDGetAppleBrightness(displayID, &brightness) {
-            monitor.features.append(DisplayFeature(kind: .brightness, current: Int((brightness * 100).rounded()), usesAppleBrightness: true))
+        return LDGetAppleBrightness(displayID, &brightness) ? Int((brightness * 100).rounded()) : nil
+    }
+
+    fileprivate func discovered(appleBrightness: Int?, safeHDMI: Bool, previous: DockMonitor?) -> DockMonitor {
+        var monitor = self
+        if let appleBrightness {
+            monitor.features.append(DisplayFeature(kind: .brightness, current: appleBrightness, usesAppleBrightness: true))
         }
         guard let port = DisplayConnection(displayID) else {
             monitor.status = monitor.features.isEmpty ? "모니터의 DDC/CI 설정과 연결 방식을 확인하세요." : "macOS 밝기 제어"
@@ -215,42 +219,79 @@ struct DockMonitor: Identifiable, Sendable {
             port.faulted = true
             return nil
         }
-        if feature.kind == .brightness {
-            guard let confirmed = port.feature(.brightness) else {
-                port.faulted = true
-                return nil
-            }
-            port.remember(feature.kind, value: confirmed.current)
-            return confirmed.current
+        let applied = feature.kind == .brightness ? Int((Double(raw) * 100 / Double(feature.maximum)).rounded()) : value
+        port.remember(feature.kind, value: applied)
+        return applied
+    }
+
+    fileprivate func readBrightness() -> Int? {
+        guard CGDisplayIsOnline(displayID) != 0, Self.currentID(displayID) == id,
+              let port = connection, !port.faulted else { return nil }
+        guard let confirmed = port.feature(.brightness) else {
+            port.faulted = true
+            return nil
         }
-        port.remember(feature.kind, value: value)
-        return value
+        port.remember(.brightness, value: confirmed.current)
+        return confirmed.current
     }
 }
 
 @MainActor
 final class DisplayController: ObservableObject {
+    private struct WriteRequest: Sendable {
+        let monitor: DockMonitor
+        let feature: DisplayFeature
+        let target: Int
+        let generation: Int
+        let revision: Int
+        var key: String { monitor.id + "/" + feature.kind.rawValue }
+    }
+
     @Published private(set) var monitors: [DockMonitor] = []
     @Published private(set) var isScanning = false
     var hdmiSafeMode = UserDefaults.standard.object(forKey: "hdmiSafeMode") as? Bool ?? true
     private let demo: Bool
     private let hardware = DispatchQueue(label: "org.lumadock.displays", qos: .userInitiated)
+    private let nativeHardware = DispatchQueue(label: "org.lumadock.apple-brightness", qos: .userInitiated)
     private var nextScanAutomatic: Bool?
     private var sampleInFlight = false
     private var sampleGeneration = 0
     private var lastSystemValue: [String: Int] = [:]
     private var suppressSamplingUntil: [String: TimeInterval] = [:]
-    private var scanGeneration = 0
-    private var debounce: [String: DispatchWorkItem] = [:]
+    private(set) var scanGeneration = 0
+    private(set) var hasScanned = false
+    private var unconfirmedWrites = Set<String>()
+    let confirmedValuesChanged = PassthroughSubject<Void, Never>()
+    var valuesAreSettled: Bool { hasScanned && !isScanning && unconfirmedWrites.isEmpty }
+
+    var nativePanelID: String? {
+        monitors.first { $0.isBuiltin && $0.features.contains(where: { $0.kind == .brightness && $0.usesAppleBrightness }) }?.id
+    }
+
+    func hasPendingBrightness(on id: String) -> Bool {
+        unconfirmedWrites.contains(id + "/" + DisplayFeatureKind.brightness.rawValue)
+    }
+    private var scheduledWork: [String: DispatchWorkItem] = [:]
+    private var pendingBrightnessWrites: [String: WriteRequest] = [:]
+    private var brightnessWritesInFlight = Set<String>()
     private var revisions: [String: Int] = [:]
 
     init(demo: Bool = false) { self.demo = demo }
+
+    private nonisolated static func deliverOnMain(_ action: @escaping @MainActor () -> Void) {
+        // Keep draining hardware writes while AppKit tracks a dragged slider.
+        let loop = CFRunLoopGetMain()
+        CFRunLoopPerformBlock(loop, RunLoop.Mode.common.rawValue as CFString) { MainActor.assumeIsolated(action) }
+        CFRunLoopWakeUp(loop)
+    }
 
     func refresh(automatic: Bool = false) {
         if demo {
             isScanning = true
             if monitors.isEmpty { monitors = Self.demoMonitors() }
+            hasScanned = true
             isScanning = false
+            confirmedValuesChanged.send()
             return
         }
         guard !isScanning else {
@@ -261,9 +302,12 @@ final class DisplayController: ObservableObject {
         suppressSamplingUntil.removeAll()
         isScanning = true
         scanGeneration += 1
-        for item in debounce.values { item.cancel() }
-        debounce.removeAll()
+        for item in scheduledWork.values { item.cancel() }
+        scheduledWork.removeAll()
+        pendingBrightnessWrites.removeAll()
+        brightnessWritesInFlight.removeAll()
         revisions.removeAll()
+        unconfirmedWrites.removeAll()
         let screens: [DockMonitor] = NSScreen.screens.compactMap { screen in
             guard let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value else { return nil }
             return DockMonitor(id: DockMonitor.currentID(id), displayID: id, name: screen.localizedName,
@@ -271,16 +315,26 @@ final class DisplayController: ObservableObject {
         }
         let safe = hdmiSafeMode
         let previous = automatic ? monitors : []
-        hardware.async {
-            let found = screens.map { screen in
-                screen.discovered(safeHDMI: safe, previous: previous.first { $0.id == screen.id })
-            }
-            DispatchQueue.main.async {
-                self.monitors = found
-                self.isScanning = false
-                if let automatic = self.nextScanAutomatic {
-                    self.nextScanAutomatic = nil
-                    self.refresh(automatic: automatic)
+        nativeHardware.async {
+            let appleReadings = screens.map { $0.readAppleBrightness() }
+            self.hardware.async {
+                let found = zip(screens, appleReadings).map { screen, brightness in
+                    screen.discovered(appleBrightness: brightness, safeHDMI: safe, previous: previous.first { $0.id == screen.id })
+                }
+                Self.deliverOnMain {
+                    self.monitors = found
+                    for panel in found where panel.isBuiltin {
+                        if let sample = panel.features.first(where: { $0.usesAppleBrightness }) {
+                            self.lastSystemValue[panel.id] = sample.current
+                        }
+                    }
+                    self.hasScanned = true
+                    self.isScanning = false
+                    self.confirmedValuesChanged.send()
+                    if let automatic = self.nextScanAutomatic {
+                        self.nextScanAutomatic = nil
+                        self.refresh(automatic: automatic)
+                    }
                 }
             }
         }
@@ -294,7 +348,7 @@ final class DisplayController: ObservableObject {
         let target = kind.isDiscrete ? value : min(100, max(0, value))
         guard feature.current != target else { return }
         monitors[index].features[row].current = target
-        guard !demo else { return }
+        if demo { confirmedValuesChanged.send(); return }
 
         if feature.usesAppleBrightness {
             // Suppress polling while the write is queued and while Apple's transition settles.
@@ -302,31 +356,91 @@ final class DisplayController: ObservableObject {
             lastSystemValue[id] = nil
         }
         let key = id + "/" + kind.rawValue
-        let revision = (revisions[key] ?? 0) + 1, generation = scanGeneration
+        unconfirmedWrites.insert(key)
+        let revision = (revisions[key] ?? 0) + 1
         revisions[key] = revision
-        debounce[key]?.cancel()
+        scheduledWork.removeValue(forKey: key)?.cancel()
+        let request = WriteRequest(monitor: monitor, feature: feature, target: target, generation: scanGeneration, revision: revision)
+        if kind == .brightness {
+            // Start immediately and keep only the latest value while a write is in flight.
+            pendingBrightnessWrites[key] = request
+            startBrightnessWrite(for: key)
+        } else {
+            schedule(request, delay: kind.isDiscrete ? 0 : 0.32) { $0.performWrite(request) }
+        }
+    }
+
+    private func startBrightnessWrite(for key: String) {
+        guard !brightnessWritesInFlight.contains(key), let pending = pendingBrightnessWrites.removeValue(forKey: key) else { return }
+        brightnessWritesInFlight.insert(key)
+        performWrite(pending)
+    }
+
+    private func schedule(_ request: WriteRequest, delay: TimeInterval, action: @escaping (DisplayController) -> Void) {
+        let key = request.key
         let item = DispatchWorkItem { [weak self] in
-            guard let self, self.revisions[key] == revision else { return }
-            self.debounce[key] = nil
-            self.hardware.async {
-                let confirmed = monitor.write(feature, value: target)
-                DispatchQueue.main.async {
-                    guard self.scanGeneration == generation, let screen = self.monitors.firstIndex(where: { $0.id == id }) else { return }
-                    if feature.usesAppleBrightness && self.revisions[key] == revision {
-                        self.suppressSamplingUntil[id] = ProcessInfo.processInfo.systemUptime + 0.8
+            guard let self, self.scanGeneration == request.generation, self.revisions[key] == request.revision else { return }
+            self.scheduledWork.removeValue(forKey: key)
+            action(self)
+        }
+        scheduledWork[key] = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    private func performWrite(_ request: WriteRequest) {
+        let queue = request.feature.usesAppleBrightness ? nativeHardware : hardware
+        queue.async {
+            let applied = request.monitor.write(request.feature, value: request.target)
+            Self.deliverOnMain {
+                guard self.scanGeneration == request.generation else { return }
+                let key = request.key
+                let isBrightness = request.feature.kind == .brightness
+                if isBrightness { self.brightnessWritesInFlight.remove(key) }
+                if applied != nil && isBrightness && !request.feature.usesAppleBrightness {
+                    if self.revisions[key] == request.revision {
+                        self.schedule(request, delay: 0.16) { $0.confirmBrightness(request) }
                     }
-                    if confirmed == nil {
-                        self.monitors[screen].features.removeAll { $0.usesAppleBrightness == feature.usesAppleBrightness }
-                        self.monitors[screen].status = "모니터 통신이 중단되었습니다. 연결을 확인한 후 다시 검색하세요."
-                    } else if self.revisions[key] == revision,
-                              let row = self.monitors[screen].features.firstIndex(where: { $0.kind == kind }), let confirmed {
-                        self.monitors[screen].features[row].current = confirmed
-                    }
+                } else {
+                    self.finishWrite(request, confirmed: applied)
                 }
+                if isBrightness { self.startBrightnessWrite(for: key) }
             }
         }
-        debounce[key] = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + (kind.isDiscrete ? 0 : 0.32), execute: item)
+    }
+
+    private func confirmBrightness(_ request: WriteRequest) {
+        // Read back after the adjustment settles so DDC reads don't slow down live writes.
+        hardware.async {
+            let confirmed = request.monitor.readBrightness()
+            Self.deliverOnMain { self.finishWrite(request, confirmed: confirmed) }
+        }
+    }
+
+    private func finishWrite(_ request: WriteRequest, confirmed: Int?) {
+        let key = request.key, id = request.monitor.id, feature = request.feature
+        guard scanGeneration == request.generation, let screen = monitors.firstIndex(where: { $0.id == id }) else { return }
+        if let confirmed {
+            guard revisions[key] == request.revision,
+                  let row = monitors[screen].features.firstIndex(where: { $0.kind == feature.kind }) else { return }
+            if feature.usesAppleBrightness {
+                suppressSamplingUntil[id] = ProcessInfo.processInfo.systemUptime + 0.8
+            }
+            monitors[screen].features[row].current = confirmed
+            unconfirmedWrites.remove(key)
+        } else {
+            let affected = monitors[screen].features.filter { $0.usesAppleBrightness == feature.usesAppleBrightness }
+            guard !affected.isEmpty else { return }
+            for item in affected {
+                let affectedKey = id + "/" + item.kind.rawValue
+                scheduledWork.removeValue(forKey: affectedKey)?.cancel()
+                pendingBrightnessWrites.removeValue(forKey: affectedKey)
+                unconfirmedWrites.remove(affectedKey)
+                revisions.removeValue(forKey: affectedKey)
+            }
+            monitors[screen].features.removeAll { $0.usesAppleBrightness == feature.usesAppleBrightness }
+            monitors[screen].status = "모니터 통신이 중단되었습니다. 연결을 확인한 후 다시 검색하세요."
+        }
+        if unconfirmedWrites.isEmpty { confirmedValuesChanged.send() }
     }
 
     func resetSystemBrightnessObservation() {
@@ -344,16 +458,19 @@ final class DisplayController: ObservableObject {
         let key = source.id + "/" + DisplayFeatureKind.brightness.rawValue
         let generation = sampleGeneration, revision = revisions[key]
         sampleInFlight = true
-        hardware.async {
-            var value: Float = 0
-            let current: Int? = LDGetAppleBrightness(source.displayID, &value) ? Int((value * 100).rounded()) : nil
-            DispatchQueue.main.async {
+        nativeHardware.async {
+            let current = source.readAppleBrightness()
+            Self.deliverOnMain {
                 self.sampleInFlight = false
                 guard self.sampleGeneration == generation, self.revisions[key] == revision,
+                      ProcessInfo.processInfo.systemUptime >= (self.suppressSamplingUntil[source.id] ?? 0),
                       let current, let index = self.monitors.firstIndex(where: { $0.id == source.id }),
                       let row = self.monitors[index].features.firstIndex(where: { $0.usesAppleBrightness }) else { return }
                 let previous = self.lastSystemValue.updateValue(current, forKey: source.id)
-                if self.monitors[index].features[row].current != current { self.monitors[index].features[row].current = current }
+                if self.monitors[index].features[row].current != current {
+                    self.monitors[index].features[row].current = current
+                    self.confirmedValuesChanged.send()
+                }
                 if let previous, previous != current { onChange(source.id, current - previous) }
             }
         }

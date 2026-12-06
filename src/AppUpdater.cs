@@ -278,14 +278,16 @@ namespace MonitorControl
             string directory = Path.Combine(stagingDirectory, UpdateProtocol.VersionText(release.Version) + "-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(directory);
             string installer = Path.Combine(directory, release.InstallerName);
+            string partial = installer + ".partial";
             try
             {
-                using (var file = new FileStream(installer, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true))
+                using (var file = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true))
                     await TransferAsync(release.InstallerUrl, file, release.InstallerSize, token, progress);
                 token.ThrowIfCancellationRequested();
-                string actual = await Task.Run(() => UpdateProtocol.FileChecksum(installer), token);
-                if (new FileInfo(installer).Length != release.InstallerSize || actual != expected) throw new InvalidDataException("설치 파일 검증에 실패했습니다. 다시 시도하세요.");
+                string actual = await Task.Run(() => UpdateProtocol.FileChecksum(partial), token);
+                if (new FileInfo(partial).Length != release.InstallerSize || actual != expected) throw new InvalidDataException("설치 파일 검증에 실패했습니다. 다시 시도하세요.");
                 token.ThrowIfCancellationRequested();
+                File.Move(partial, installer);
                 LaunchHelper(installer, expected);
             }
             catch
@@ -304,8 +306,10 @@ namespace MonitorControl
             string source = Assembly.GetExecutingAssembly().Location; File.Copy(source, helper);
             if (File.Exists(source + ".config")) File.Copy(source + ".config", helper + ".config");
             string destination = InstalledDirectory(Path.GetDirectoryName(source));
-            string args = "--apply-update " + Process.GetCurrentProcess().Id + " " + UpdateProtocol.QuoteArgument(installer) + " " + UpdateProtocol.QuoteArgument(destination)
-                + " " + UpdateProtocol.QuoteArgument(checksum) + " " + UpdateProtocol.QuoteArgument(source);
+            string args;
+            using (var parent = Process.GetCurrentProcess())
+                args = "--apply-update " + parent.Id + " " + parent.StartTime.ToFileTimeUtc() + " " + UpdateProtocol.QuoteArgument(installer) + " "
+                    + UpdateProtocol.QuoteArgument(destination) + " " + UpdateProtocol.QuoteArgument(checksum) + " " + UpdateProtocol.QuoteArgument(source);
             using (var process = Process.Start(new ProcessStartInfo(helper, args) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = directory }))
                 if (process == null) throw new InvalidOperationException("업데이트 도우미를 시작하지 못했습니다.");
         }
@@ -318,10 +322,15 @@ namespace MonitorControl
             bool restartApp = false;
             try
             {
-                if (args.Length != 6) throw new ArgumentException("잘못된 업데이트 요청입니다.");
+                if (args.Length != 7) throw new ArgumentException("잘못된 업데이트 요청입니다.");
                 if (!String.Equals(Path.GetFileName(Assembly.GetExecutingAssembly().Location), HelperName, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("업데이트 도우미가 필요한 요청입니다.");
-                int parent; if (!Int32.TryParse(args[1], out parent) || parent <= 0 || parent == Process.GetCurrentProcess().Id) throw new ArgumentException("잘못된 앱 프로세스입니다.");
-                string installer = Path.GetFullPath(args[2]); string target = args[3]; string expected = args[4]; original = Path.GetFullPath(args[5]);
+                int parentId;
+                long parentStartTime;
+                if (!Int32.TryParse(args[1], out parentId) || parentId <= 0 || !Int64.TryParse(args[2], out parentStartTime) || parentStartTime <= 0)
+                    throw new ArgumentException("잘못된 앱 프로세스입니다.");
+                using (var helper = Process.GetCurrentProcess())
+                    if (parentId == helper.Id) throw new ArgumentException("잘못된 앱 프로세스입니다.");
+                string installer = Path.GetFullPath(args[3]); string target = args[4]; string expected = args[5]; original = Path.GetFullPath(args[6]);
                 string helperDirectory = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar);
                 if (!String.Equals(Path.GetDirectoryName(installer), helperDirectory, StringComparison.OrdinalIgnoreCase)
                     || !Regex.IsMatch(Path.GetFileName(installer), @"^LumaDock-\d+\.\d+\.\d+\.exe$") || !Regex.IsMatch(expected, @"^[0-9a-f]{64}$")) throw new InvalidDataException("잘못된 설치 파일 경로입니다.");
@@ -329,13 +338,13 @@ namespace MonitorControl
                 restartApp = true;
                 stagedInstaller = installer;
                 if (target.Length > 0 && !String.Equals(InstalledDirectory(Path.GetDirectoryName(original)), target, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("설치 위치를 확인하지 못했습니다.");
-                try { using (var process = Process.GetProcessById(parent)) if (!process.WaitForExit(120000)) throw new InvalidOperationException("앱 종료를 기다리는 시간이 초과되었습니다."); }
-                catch (ArgumentException) { /* Parent already exited before the helper started. */ }
+                WaitForAppExit(parentId, parentStartTime);
+                // Keep the verified file read-only while Inno Setup extracts and reads its payload.
                 using (var file = File.OpenRead(installer))
                 {
                     if (UpdateProtocol.StreamChecksum(file) != expected) throw new InvalidDataException("설치 파일이 변경되었습니다. 업데이트를 다시 확인하세요.");
                     string arguments = UpdateProtocol.InstallerArguments(target);
-                    using (var setup = Process.Start(new ProcessStartInfo(installer, arguments) { UseShellExecute = true, WorkingDirectory = helperDirectory }))
+                    using (var setup = Process.Start(new ProcessStartInfo(installer, arguments) { UseShellExecute = true, WorkingDirectory = Environment.SystemDirectory }))
                     {
                         if (setup == null) throw new InvalidOperationException("설치 프로그램을 시작하지 못했습니다.");
                         setup.WaitForExit();
@@ -344,6 +353,8 @@ namespace MonitorControl
                             restartApp = false;
                             MessageBox.Show("업데이트를 완료하려면 Windows를 다시 시작하세요.", "LumaDock", MessageBoxButton.OK, MessageBoxImage.Information);
                         }
+                        else if (setup.ExitCode == 8)
+                            throw new InvalidOperationException("Windows를 다시 시작한 후 업데이트를 다시 시도하세요.");
                         else if (setup.ExitCode != 0)
                             throw new InvalidOperationException("설치가 완료되지 않았습니다. (" + setup.ExitCode + ")");
                         else restartApp = target.Length > 0;
@@ -375,6 +386,27 @@ namespace MonitorControl
                 }
             }
             return true;
+        }
+
+        private static void WaitForAppExit(int processId, long startTime)
+        {
+            Process process;
+            try { process = Process.GetProcessById(processId); }
+            catch (ArgumentException) { return; }
+            using (process)
+            {
+                try
+                {
+                    // Hold the handle so Windows cannot recycle the PID between the time check and the wait.
+                    if (process.SafeHandle.IsInvalid || process.StartTime.ToFileTimeUtc() != startTime) return;
+                }
+                catch (InvalidOperationException)
+                {
+                    if (process.HasExited) return;
+                    throw;
+                }
+                if (!process.WaitForExit(120000)) throw new InvalidOperationException("앱 종료를 기다리는 시간이 초과되었습니다.");
+            }
         }
 
         public static string InstalledDirectory(string directory)
