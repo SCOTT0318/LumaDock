@@ -1,0 +1,112 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      number: ${{ steps.version.outputs.number }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - id: version
+        name: Validate release version
+        shell: bash
+        run: |
+          version=$(awk '$1 == "MARKETING_VERSION" { print $3 }' macOS/Version.xcconfig)
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Invalid version in macOS/Version.xcconfig: $version" >&2
+            exit 1
+          fi
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match application version $version." >&2
+            exit 1
+          fi
+          echo "number=$version" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: version
+    uses: ./.github/workflows/windows-build.yml
+    with:
+      release_version: ${{ needs.version.outputs.number }}
+
+  macos:
+    needs: version
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      RELEASE_VERSION: ${{ needs.version.outputs.number }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build and test the universal app and disk image
+        shell: bash
+        env:
+          MACOS_DEVELOPER_ID_P12: ${{ github.ref_type == 'tag' && secrets.MACOS_DEVELOPER_ID_P12 || '' }}
+          MACOS_DEVELOPER_ID_PASSWORD: ${{ github.ref_type == 'tag' && secrets.MACOS_DEVELOPER_ID_PASSWORD || '' }}
+          MACOS_NOTARY_KEY: ${{ github.ref_type == 'tag' && secrets.MACOS_NOTARY_KEY || '' }}
+          MACOS_NOTARY_KEY_ID: ${{ github.ref_type == 'tag' && secrets.MACOS_NOTARY_KEY_ID || '' }}
+          MACOS_NOTARY_ISSUER: ${{ github.ref_type == 'tag' && secrets.MACOS_NOTARY_ISSUER || '' }}
+        run: bash .github/scripts/build-macos-release.sh
+      - name: Sign the macOS update checksum
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          MACOS_UPDATE_SIGNING_KEY: ${{ secrets.MACOS_UPDATE_SIGNING_KEY }}
+        run: |
+          if [[ -z "$MACOS_UPDATE_SIGNING_KEY" ]]; then
+            if [[ "$GITHUB_REPOSITORY" == SCOTT0318/LumaDock ]]; then
+              echo "MACOS_UPDATE_SIGNING_KEY is required to publish LumaDock updates." >&2
+              exit 1
+            fi
+            exit 0
+          fi
+          manifest=artifacts/macOS/SHA256SUMS-macOS.txt
+          plist=artifacts/macOS/LumaDock.app/Contents/Info.plist
+          xcrun swift .github/scripts/sign-macos-update.swift "$manifest" "$plist" > "$manifest.sig"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: LumaDock-macOS
+          path: |
+            artifacts/macOS/LumaDock-${{ needs.version.outputs.number }}-macOS-universal.dmg
+            artifacts/macOS/SHA256SUMS-macOS.txt
+            artifacts/macOS/SHA256SUMS-macOS.txt.sig
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [version, windows, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: LumaDock-*
+          path: release-artifacts
+      - name: Verify and publish releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.version.outputs.number }}
+        run: bash .github/scripts/publish-release.sh
