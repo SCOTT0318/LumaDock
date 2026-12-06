@@ -3,6 +3,10 @@ set -euo pipefail
 
 if [[ "$GITHUB_REF_TYPE" != tag ||
       -z "$MACOS_DEVELOPER_ID_P12$MACOS_DEVELOPER_ID_PASSWORD$MACOS_NOTARY_KEY$MACOS_NOTARY_KEY_ID$MACOS_NOTARY_ISSUER" ]]; then
+    if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REPOSITORY" == SCOTT0318/LumaDock ]]; then
+        echo "Stage the locally signed Mac disk image on the draft release or configure Developer ID signing." >&2
+        exit 1
+    fi
     exec env -u MACOS_DEVELOPER_ID_P12 -u MACOS_DEVELOPER_ID_PASSWORD -u MACOS_NOTARY_KEY \
         -u MACOS_NOTARY_KEY_ID -u MACOS_NOTARY_ISSUER bash macOS/build.sh "$RELEASE_VERSION"
 fi

@@ -16,6 +16,16 @@ work="$(mktemp -d "$output/.build.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
 identity="${DEVELOPER_ID_APPLICATION:--}"
+release_keychain="${MACOS_RELEASE_CODE_SIGNING_KEYCHAIN:-}"
+release_sha1="${MACOS_RELEASE_CODE_SIGNING_SHA1:-}"
+release_sha256="$(printf '%s' "${MACOS_RELEASE_CODE_SIGNING_SHA256:-}" | tr '[:upper:]' '[:lower:]')"
+if [[ -n "$release_keychain$release_sha1$release_sha256" ]]; then
+    if [[ ! -f "$release_keychain" || ! "$release_sha1" =~ ^[0-9a-fA-F]{40}$ ||
+          ! "$release_sha256" =~ ^[0-9a-f]{64}$ || "$identity" != "-" || -n "${NOTARY_PROFILE:-}" ]]; then
+        echo 'Project signing requires a keychain and matching certificate fingerprints, without Developer ID or notarization settings.' >&2
+        exit 1
+    fi
+fi
 sign_settings=("CODE_SIGN_IDENTITY=$identity")
 notary_args=()
 if [[ -n "${NOTARY_PROFILE:-}" ]]; then
@@ -41,6 +51,34 @@ app="$work/image/LumaDock.app"
 mkdir -p "$work/image"
 ditto "$work/build/Build/Products/Release/LumaDock.app" "$app"
 ext="$app/Contents/PlugIns/LumaDockWidgets.appex"
+
+sign_release_bundle() {
+    local bundle="$1" identifier="$2" entitlements="$3" arch certificate_prefix actual_sha256
+    local requirement="identifier \"$identifier\" and certificate leaf = H\"$release_sha1\""
+    if [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$bundle/Contents/Info.plist")" != "$identifier" ]]; then
+        echo "Unexpected bundle identifier in $bundle. Expected $identifier." >&2
+        exit 1
+    fi
+    codesign --force --sign "$release_sha1" --keychain "$release_keychain" --timestamp=none \
+        --options runtime --entitlements "$entitlements" --requirements "=designated => $requirement" "$bundle"
+    codesign --verify --strict --all-architectures -R "=$requirement" "$bundle"
+    for arch in arm64 x86_64; do
+        certificate_prefix="$work/$identifier-$arch-"
+        codesign --display --arch "$arch" --extract-certificates="$certificate_prefix" "$bundle"
+        actual_sha256="$(shasum -a 256 "${certificate_prefix}0" | awk '{print $1}')"
+        if [[ "$actual_sha256" != "$release_sha256" ]]; then
+            echo "The $arch signature of $identifier does not match the pinned certificate." >&2
+            exit 1
+        fi
+    done
+}
+
+if [[ -n "$release_keychain" ]]; then
+    # Replace only our signatures. Sparkle keeps its own nested signatures.
+    sign_release_bundle "$ext" io.github.scott0318.LumaDock.Widgets macOS/Widget.entitlements
+    sign_release_bundle "$app" io.github.scott0318.LumaDock macOS/SparkleAdHoc.entitlements
+fi
+
 for bundle in "$app" "$ext"; do
     info="$bundle/Contents/Info.plist"
     [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$info")" == "$version" ]]

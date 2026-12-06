@@ -43,8 +43,55 @@ jobs:
     with:
       release_version: ${{ needs.version.outputs.number }}
 
-  macos:
+  staged-macos:
+    if: github.ref_type == 'tag' && github.repository == 'SCOTT0318/LumaDock'
     needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      available: ${{ steps.fetch.outputs.available }}
+      sha256: ${{ steps.fetch.outputs.sha256 }}
+    steps:
+      - name: Fetch a Mac disk image signed outside GitHub Actions
+        id: fetch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.version.outputs.number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="LumaDock-$RELEASE_VERSION-macOS-universal.dmg"
+          repo="repos/$GITHUB_REPOSITORY"
+          asset=$(gh api --paginate --slurp "$repo/releases?per_page=100" |
+            jq -c --arg tag "$GITHUB_REF_NAME" --arg name "$name" '
+              first(.[][] | select(.tag_name == $tag and .draft) |
+                .assets[] | select(.name == $name and .state == "uploaded")) // empty')
+          if [[ -z "$asset" ]]; then
+            echo 'available=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          id=$(jq -er '.id | select(type == "number")' <<< "$asset")
+          digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$asset")
+          mkdir -p "$RUNNER_TEMP/staged-macos"
+          cd "$RUNNER_TEMP/staged-macos"
+          gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/$id" > "$name"
+          printf '%s  %s\n' "${digest#sha256:}" "$name" | sha256sum --check
+          echo 'available=true' >> "$GITHUB_OUTPUT"
+          printf 'sha256=%s\n' "${digest#sha256:}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: steps.fetch.outputs.available == 'true'
+        with:
+          name: staged-macos-dmg
+          path: ${{ runner.temp }}/staged-macos/*.dmg
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  macos:
+    needs: [version, staged-macos]
+    if: ${{ !cancelled() && needs.version.result == 'success' && (needs.staged-macos.result == 'success' || needs.staged-macos.result == 'skipped') }}
     runs-on: xcode-27
     timeout-minutes: 30
     env:
@@ -55,6 +102,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Build and test the universal app and disk image
+        if: needs.staged-macos.outputs.available != 'true'
         shell: bash
         env:
           MACOS_DEVELOPER_ID_P12: ${{ github.ref_type == 'tag' && secrets.MACOS_DEVELOPER_ID_P12 || '' }}
@@ -63,6 +111,17 @@ jobs:
           MACOS_NOTARY_KEY_ID: ${{ github.ref_type == 'tag' && secrets.MACOS_NOTARY_KEY_ID || '' }}
           MACOS_NOTARY_ISSUER: ${{ github.ref_type == 'tag' && secrets.MACOS_NOTARY_ISSUER || '' }}
         run: bash .github/scripts/build-macos-release.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: needs.staged-macos.outputs.available == 'true'
+        with:
+          name: staged-macos-dmg
+          path: staged-macos
+      - name: Verify locally signed Mac app and disk image
+        if: needs.staged-macos.outputs.available == 'true'
+        env:
+          STAGED_SHA256: ${{ needs.staged-macos.outputs.sha256 }}
+        shell: bash
+        run: bash .github/scripts/verify-staged-macos-release.sh "staged-macos/LumaDock-$RELEASE_VERSION-macOS-universal.dmg" "$STAGED_SHA256"
       - name: Sign the macOS update checksum and Sparkle archive
         if: github.ref_type == 'tag'
         shell: bash
@@ -78,6 +137,9 @@ jobs:
           fi
           manifest=artifacts/macOS/SHA256SUMS-macOS.txt
           plist=artifacts/macOS/LumaDock.app/Contents/Info.plist
+          if [[ -f artifacts/macOS/staged-Info.plist ]]; then
+            plist=artifacts/macOS/staged-Info.plist
+          fi
           dmg="artifacts/macOS/LumaDock-$RELEASE_VERSION-macOS-universal.dmg"
           xcrun swift .github/scripts/sign-macos-update.swift "$manifest" "$plist" > "$manifest.sig"
           xcrun swift .github/scripts/generate-macos-appcast.swift "$dmg" "$plist" "$RELEASE_VERSION" \

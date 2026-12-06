@@ -1,22 +1,24 @@
 # LumaDock
 
-[**macOS 설치 파일 다운로드 · 1.1.4**](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.4/LumaDock-1.1.4-macOS-universal.dmg) · [**Windows 설치 파일 다운로드 · 1.1.4**](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.4/LumaDock-1.1.4.exe)
+[**macOS 설치 파일 다운로드 · 1.1.5**](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.5/LumaDock-1.1.5-macOS-universal.dmg) · [**Windows 설치 파일 다운로드 · 1.1.5**](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.5/LumaDock-1.1.5.exe)
 
-[최신 릴리스](https://github.com/SCOTT0318/LumaDock/releases/latest) · [Mac SHA-256](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.4/SHA256SUMS-macOS.txt) · [Windows SHA-256](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.4/SHA256SUMS.txt)
+[최신 릴리스](https://github.com/SCOTT0318/LumaDock/releases/latest) · [Mac SHA-256](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.5/SHA256SUMS-macOS.txt) · [Windows SHA-256](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.5/SHA256SUMS.txt)
 
 Mac과 Windows에서 모니터 밝기·명암을 제어하는 메뉴 막대·트레이 앱과 바탕화면 위젯.
 
-현재 버전: **1.1.4**
+현재 버전: **1.1.5**
 
 ## Mac 설치와 사용
 
-macOS 13 Ventura 이상에서 Apple Silicon·Intel 공용 DMG를 열고 **LumaDock**을 **Applications** 폴더로 드래그합니다. 1.1.2 이하 버전을 쓰고 있다면 최신 버전을 한 번 직접 설치하세요. 처음 실행할 때 차단되면 [설치 안내](docs/releases/v1.1.4.md)를 확인하세요.
+macOS 13 Ventura 이상에서 Apple Silicon·Intel 공용 DMG를 열고 **LumaDock**을 **Applications** 폴더로 드래그합니다. 1.1.2 이하 버전을 쓰고 있다면 최신 버전을 한 번 직접 설치하세요. 처음 실행할 때 차단되면 [설치 안내](docs/releases/v1.1.5.md)를 확인하세요.
 
 메뉴 막대 아이콘을 클릭하면 전체·개별 밝기 팝업이 열립니다. 보조 클릭으로 본창과 설정을 열 수 있습니다. 모니터별 이름·식별, 로그인 시 실행, 위젯과 업데이트 확인을 지원합니다. 외장 모니터의 DDC/CI를 켜세요. macOS에서 조회할 수 있는 제어 항목만 표시합니다. HDMI 드라이버 신호 복구는 Windows용 기능입니다.
 
 MacBook에서는 밝기 아이콘이 있는 **F1·F2**를 누르세요. 표준 기능 키 설정을 켰다면 **Fn**과 함께 누릅니다. Windows 배열 키보드에서는 키보드에서 지정한 **Fn + 밝기 아이콘이 있는 키**를 사용합니다. macOS에 밝기 키 입력을 전달하는 키보드가 지원됩니다. LumaDock 설정의 **키보드 밝기 조절 → 입력 모니터링 설정 열기**에서 LumaDock을 허용하고 앱을 다시 여세요. **키보드 밝기 키로 외장 모니터 조절**을 켜면 외장 모니터마다 밝기 퍼센트가 표시됩니다. **내장 화면 밝기 변경도 연동**을 켜면 제어 센터 등에서 바꾼 밝기 차이도 외장 모니터에 적용됩니다.
 
 메뉴 막대 또는 설정의 **업데이트 확인**을 누르면 Sparkle이 새 버전을 확인합니다. 새 버전 창에서 설치를 선택하면 Sparkle이 배포 파일의 Ed25519 서명을 확인하고 설치한 뒤 LumaDock을 다시 엽니다.
+
+1.1.4 이하에서 1.1.5로 처음 전환할 때는 입력 모니터링을 다시 허용하세요. 이전 LumaDock 항목이 켜져 있어도 밝기 키가 안 되면 기존 항목을 지운 뒤 **응용 프로그램 → LumaDock**을 다시 추가하고 앱을 다시 여세요. 같은 릴리스 서명 인증서를 쓰는 업데이트에서는 이 권한을 이어받을 수 있습니다.
 
 ![macOS용 LumaDock의 모니터 제어 화면](docs/images/macos.png)
 
@@ -28,7 +30,7 @@ bash macOS/build.sh
 
 ## Windows 설치
 
-[1.1.4 릴리스](https://github.com/SCOTT0318/LumaDock/releases/tag/v1.1.4)에서 `LumaDock-1.1.4.exe`를 내려받아 실행합니다. 설치 파일을 수동으로 실행할 때는 트레이 메뉴의 **종료**로 실행 중인 앱을 닫으세요.
+[1.1.5 릴리스](https://github.com/SCOTT0318/LumaDock/releases/tag/v1.1.5)에서 `LumaDock-1.1.5.exe`를 내려받아 실행합니다. 설치 파일을 수동으로 실행할 때는 트레이 메뉴의 **종료**로 실행 중인 앱을 닫으세요.
 
 - 기본 위치: `C:\LumaDock`
 - 다른 부모 폴더 선택 시 그 아래 `LumaDock`을 만들어 설치합니다. 예: `D:\Apps` → `D:\Apps\LumaDock`
@@ -110,4 +112,8 @@ API: [Microsoft 모니터 제어](https://learn.microsoft.com/en-us/windows/win3
 
 `src/AssemblyInfo.cs`와 `macOS/Version.xcconfig`에 같은 버전을 지정하고 `docs/releases/v<버전>.md`에 릴리스 설명을 작성합니다. 같은 커밋에 `v<버전>` 태그를 푸시하면 GitHub Actions가 두 플랫폼을 빌드하고 검사한 뒤 설치 파일과 SHA-256 체크섬을 하나의 릴리스에 게시합니다. `Release` 워크플로를 브랜치에서 수동 실행하면 배포 전에 빌드와 검사를 실행할 수 있습니다.
 
-macOS 배포에서는 Actions 비밀 `MACOS_UPDATE_SIGNING_KEY`로 Sparkle의 `appcast.xml`에 들어갈 DMG 서명과 기존 앱용 체크섬 서명을 생성합니다. 앱에는 공개 키가 들어갑니다. Apple Developer ID 서명과 공증을 사용하는 경우 `.github/scripts/build-macos-release.sh`에 지정된 비밀도 구성합니다.
+macOS 배포에서는 Actions 비밀 `MACOS_UPDATE_SIGNING_KEY`로 Sparkle의 `appcast.xml`에 들어갈 DMG 서명과 기존 앱용 체크섬 서명을 생성합니다. 앱에는 공개 키가 들어갑니다. 입력 모니터링 승인을 이어받으려면 릴리스 빌드에 같은 LumaDock 전용 인증서를 사용합니다. 검증 단계는 인증서의 SHA-256 지문을 `macOS/ReleaseSigning.sha256`과 비교합니다. 인증서를 교체하면 사용자가 입력 모니터링을 다시 승인해야 하므로 인증서와 개인 키의 암호화 백업을 보관합니다.
+
+로컬에서 전용 인증서로 서명하려면 `MACOS_RELEASE_CODE_SIGNING_KEYCHAIN`, `MACOS_RELEASE_CODE_SIGNING_SHA1`, `MACOS_RELEASE_CODE_SIGNING_SHA256`을 지정해 `bash macOS/build.sh`를 실행합니다. 커밋을 푸시한 뒤 같은 버전의 GitHub 릴리스 초안에 DMG를 올리고 태그를 푸시합니다. GitHub Actions가 업로드된 DMG와 앱 서명을 검사하고 Sparkle 서명과 Windows 빌드를 추가해 릴리스를 게시합니다.
+
+Apple Developer ID 서명과 공증을 사용하는 경우 `.github/scripts/build-macos-release.sh`에 지정된 비밀을 구성합니다.
