@@ -95,7 +95,8 @@ namespace MonitorControl
 
             Divider(body); Section(body, "업데이트");
             var updateLine = new Grid(); updateLine.ColumnDefinitions.Add(new ColumnDefinition()); updateLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); body.Children.Add(updateLine);
-            checkOnStartup = Check("앱 실행 시 업데이트 확인", "시작 시 업데이트 확인"); checkOnStartup.IsChecked = settings.CheckUpdatesOnStartup; checkOnStartup.VerticalAlignment = VerticalAlignment.Center; updateLine.Children.Add(checkOnStartup);
+            checkOnStartup = Check("자동으로 업데이트 확인", "자동으로 업데이트 확인"); checkOnStartup.IsChecked = settings.CheckUpdatesOnStartup; checkOnStartup.VerticalAlignment = VerticalAlignment.Center; updateLine.Children.Add(checkOnStartup);
+            checkOnStartup.ToolTip = "앱을 시작할 때와 실행 중 하루에 한 번 새 버전을 확인합니다.";
             var updateButton = new Button { Content = "업데이트 확인", Padding = new Thickness(14, 9, 14, 9), FontSize = 11 }; AutomationProperties.SetName(updateButton, "업데이트 확인"); Grid.SetColumn(updateButton, 1); updateLine.Children.Add(updateButton);
             updateButton.Click += delegate { try { if (checkUpdates != null) checkUpdates(); } catch (Exception ex) { ShowMessage(ex.Message, true); } };
 

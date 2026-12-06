@@ -1,13 +1,16 @@
-﻿param([Parameter(Mandatory=$true)][string]$CompilerPath)
+﻿param([Parameter(Mandatory=$true)][string]$CompilerPath, [string]$AppVersion)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
+if (-not $AppVersion) {
+    $AppVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $projectRoot 'bin\LumaDock.exe')).ProductVersion
+}
 $testRoot = Join-Path $projectRoot 'artifacts\installer-tests'
 $resolvedTestRoot = [System.IO.Path]::GetFullPath($testRoot)
 $resolvedProjectRoot = [System.IO.Path]::GetFullPath($projectRoot).TrimEnd('\') + '\'
 if (-not $resolvedTestRoot.StartsWith($resolvedProjectRoot, [System.StringComparison]::OrdinalIgnoreCase)) { throw 'Test directory must be inside the project.' }
 New-Item -ItemType Directory -Path $testRoot -Force | Out-Null
 $scriptPath = Join-Path $PSScriptRoot 'LumaDock.iss'
-& $CompilerPath /Qp "/DProjectRoot=$projectRoot" /DTestBuild=1 "/DTestRoot=$testRoot" "/DOutputRoot=$testRoot" $scriptPath
+& $CompilerPath /Qp "/DProjectRoot=$projectRoot" "/DAppVersion=$AppVersion" /DTestBuild=1 "/DTestRoot=$testRoot" "/DOutputRoot=$testRoot" $scriptPath
 if ($LASTEXITCODE -ne 0) { throw 'Test installer compilation failed.' }
 $testSetup = Join-Path $testRoot 'LumaDock-Setup-Test.exe'
 $testResults = New-Object 'System.Collections.Generic.List[string]'
@@ -42,13 +45,22 @@ try {
     Assert-Installer (Test-Path -LiteralPath (Join-Path $customInstall 'unins000.exe')) 'A standard uninstaller is created'
     Assert-Installer (Test-Path -LiteralPath $desktopLink) 'Selected desktop shortcut is created in the isolated test desktop'
     Assert-Installer (Test-Path -LiteralPath $startMenuLink) 'Selected Start menu shortcut is created in the isolated test Start menu'
-    $shell = New-Object -ComObject WScript.Shell
+    $shell = New-Object -ComObject Shell.Application
     try {
         foreach ($link in @($desktopLink,$startMenuLink)) {
-            $shortcut = $shell.CreateShortcut($link)
-            Assert-Installer ($shortcut.TargetPath -eq $appPath) 'Shortcut targets the chosen installation directory'
-            Assert-Installer ($shortcut.WorkingDirectory -eq $customInstall) 'Shortcut working directory matches the selected installation directory'
-            [System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($shortcut) | Out-Null
+            $folder = $shell.NameSpace((Split-Path -LiteralPath $link))
+            $item = $folder.ParseName((Split-Path -Leaf $link))
+            $shortcut = $item.GetLink
+            try {
+                $target = [Environment]::ExpandEnvironmentVariables(([string]$shortcut.Path).Trim('"'))
+                $workingDirectory = [Environment]::ExpandEnvironmentVariables(([string]$shortcut.WorkingDirectory).Trim('"').TrimEnd('\'))
+                Assert-Installer ($target -eq $appPath) "Shortcut $link target '$target' matches '$appPath'"
+                Assert-Installer ($workingDirectory -eq $customInstall) "Shortcut $link working directory '$workingDirectory' matches '$customInstall'"
+            } finally {
+                [System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($shortcut) | Out-Null
+                [System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($item) | Out-Null
+                [System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($folder) | Out-Null
+            }
         }
     } finally { [System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell) | Out-Null }
     $sentinelPath = Join-Path $customInstall 'user-file-keep.txt'

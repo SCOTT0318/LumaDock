@@ -118,7 +118,7 @@ internal static class DisplayFeaturesTests
         Named<CheckBox>(editor, "기본 밝기 단축키 사용").IsChecked = true;
         Named<ComboBox>(editor, "밝기 조절 대상").SelectedValue = "all";
         Named<Slider>(editor, "밝기 조절 단계").Value = 7;
-        Named<CheckBox>(editor, "시작 시 업데이트 확인").IsChecked = false;
+        Named<CheckBox>(editor, "자동으로 업데이트 확인").IsChecked = false;
         Click(editor, "디스플레이 설정 저장");
         Check(Settings().Brightness.Enabled && Settings().Brightness.FollowWindows && Settings().Brightness.UseHotkeys && Settings().Brightness.Mode == "all" && Settings().Brightness.StepPercent == 7, "The all-monitor keyboard mode, input sources and step save together");
         Named<TextBox>(editor, "모니터 이름 DISPLAY1").Text = "연결 변경 전 초안";
@@ -227,7 +227,7 @@ internal static class DisplayFeaturesTests
         Click(flyout, "밝기 설정"); await WaitFor(() => Field<Window>("settingsWindow") != null && Field<Window>("settingsWindow").IsVisible);
         editor = Field<Window>("settingsWindow"); editor.UpdateLayout();
         Check(window.IsVisible && !flyout.IsVisible && editor.IsVisible, "The flyout opens the full settings window only through its explicit settings action");
-        Check(Named<Button>(editor, "업데이트 확인").IsEnabled && Named<CheckBox>(editor, "시작 시 업데이트 확인").IsChecked == false, "The settings window provides manual updates and preserves the startup-check preference");
+        Check(Named<Button>(editor, "업데이트 확인").IsEnabled && Named<CheckBox>(editor, "자동으로 업데이트 확인").IsChecked == false, "The settings window provides manual updates and preserves the automatic-check preference");
         var updater = Field<AppUpdater>("updater"); await updater.CheckAsync(true);
         Check(Field<Window>(updater, "dialog") == null && updater.CurrentVersion == UpdateProtocol.Normalize(typeof(MainWindow).Assembly.GetName().Version), "Demo startup update checks return without network access or modal dialogs");
         editor.Close();
