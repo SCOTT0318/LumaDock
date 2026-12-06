@@ -1,16 +1,16 @@
 # LumaDock
 
-[**macOS 설치 파일 다운로드 · 1.1.0**](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.0/LumaDock-1.1.0-macOS-universal.dmg) · [**Windows 설치 파일 다운로드 · 1.1.0**](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.0/LumaDock-1.1.0.exe)
+[**macOS 설치 파일 다운로드 · 1.1.1**](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.1/LumaDock-1.1.1-macOS-universal.dmg) · [**Windows 설치 파일 다운로드 · 1.1.1**](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.1/LumaDock-1.1.1.exe)
 
-[최신 릴리스](https://github.com/SCOTT0318/LumaDock/releases/latest) · [Mac SHA-256](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.0/SHA256SUMS-macOS.txt) · [Windows SHA-256](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.0/SHA256SUMS.txt)
+[최신 릴리스](https://github.com/SCOTT0318/LumaDock/releases/latest) · [Mac SHA-256](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.1/SHA256SUMS-macOS.txt) · [Windows SHA-256](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.1/SHA256SUMS.txt)
 
 Mac과 Windows에서 모니터 밝기·명암을 제어하는 메뉴 막대·트레이 앱과 바탕화면 위젯.
 
-현재 버전: **1.1.0**
+현재 버전: **1.1.1**
 
 ## Mac 설치와 사용
 
-macOS 13 Ventura 이상에서 Apple Silicon·Intel 공용 DMG를 열고 **LumaDock**을 **Applications** 폴더로 드래그합니다. 1.1.0 빌드는 Apple 공증을 받지 않았습니다. 처음 실행할 때 차단되면 [1.1.0 릴리스 설명](docs/releases/v1.1.0.md)의 설치 안내를 확인하세요.
+macOS 13 Ventura 이상에서 Apple Silicon·Intel 공용 DMG를 열고 **LumaDock**을 **Applications** 폴더로 드래그합니다. 처음 실행할 때 차단되면 [1.1.1 릴리스 설명](docs/releases/v1.1.1.md)의 설치 안내를 확인하세요.
 
 메뉴 막대 아이콘을 클릭하면 전체·개별 밝기 팝업이 열립니다. 보조 클릭으로 본창과 설정을 열 수 있습니다. 모니터별 이름·식별, 로그인 시 실행, 위젯과 업데이트 확인을 지원합니다. 외장 모니터의 DDC/CI를 켜세요. macOS에서 조회할 수 있는 제어 항목만 표시합니다. HDMI 드라이버 신호 복구는 Windows용 기능입니다.
 
@@ -28,7 +28,7 @@ bash macOS/build.sh
 
 ## Windows 설치
 
-[1.1.0 릴리스](https://github.com/SCOTT0318/LumaDock/releases/tag/v1.1.0)에서 `LumaDock-1.1.0.exe`를 내려받아 실행합니다. 설치 파일을 수동으로 실행할 때는 트레이 메뉴의 **종료**로 실행 중인 앱을 닫으세요.
+[1.1.1 릴리스](https://github.com/SCOTT0318/LumaDock/releases/tag/v1.1.1)에서 `LumaDock-1.1.1.exe`를 내려받아 실행합니다. 설치 파일을 수동으로 실행할 때는 트레이 메뉴의 **종료**로 실행 중인 앱을 닫으세요.
 
 - 기본 위치: `C:\LumaDock`
 - 다른 부모 폴더 선택 시 그 아래 `LumaDock`을 만들어 설치합니다. 예: `D:\Apps` → `D:\Apps\LumaDock`
@@ -46,7 +46,7 @@ bash macOS/build.sh
 
 트레이 아이콘을 **왼쪽 클릭**하면 밝기 팝업을 엽니다. 맨 위의 **전체 밝기**로 연결된 모니터를 같은 밝기로 함께 조절하거나, 아래에서 모니터별로 조절합니다. 현재 밝기가 서로 다르면 전체 값에 **서로 다름**이 표시됩니다. **오른쪽 클릭** 메뉴에서 본창·설정·업데이트 확인·종료를 선택합니다.
 
-**설정 → 키보드 밝기 조절**을 켜고 대상을 **모두 함께 / 마우스가 있는 모니터 / 선택한 모니터만** 중 고릅니다. 기본 단축키는 **Ctrl+Alt+↑/↓**입니다. Windows 밝기 변경과 표준 HID 밝기 키도 연동할 수 있습니다. Fn 키는 키보드·펌웨어가 Windows에 입력을 노출하는 경우에 동작하며, 일부 기기는 내장 화면의 밝기도 자체적으로 변경합니다. 원하는 모니터만 정확하게 조절하려면 기본 단축키를 사용하세요.
+**설정 → 키보드 밝기 키 연동**에서 대상을 **모두 함께 / 마우스가 있는 모니터 / 선택한 모니터만** 중 고릅니다. 키보드의 밝기 아이콘이 있는 기능 키를 누르세요. 키보드에 따라 **Fn**과 함께 누릅니다. Windows에 표준 밝기 입력을 보내거나 Windows 내장 화면 밝기를 변경하는 방식이 지원됩니다. 조절하는 모니터에 밝기 퍼센트가 표시되며, **Ctrl+Alt+↑/↓**는 보조 단축키로 사용할 수 있습니다.
 
 **업데이트 확인**에서 언제든 새 버전을 확인할 수 있습니다. 자동 확인이 켜져 있으면 시작할 때와 실행 중 하루에 한 번 확인하고, 새 버전은 트레이에서 알립니다. **다운로드 및 설치**를 누르면 GitHub 설치 파일의 SHA-256을 확인합니다. 설치된 앱은 Windows 권한 요청을 승인하면 기존 위치에서 업데이트하고 다시 실행합니다.
 
@@ -60,7 +60,7 @@ bash macOS/build.sh
 
 본창의 X는 트레이로 숨기며, 종료는 트레이 메뉴에서 합니다. Windows 설정에 따라 아이콘이 숨김 영역에 배치될 수 있습니다.
 
-배치 설정과 오류 기록은 `%LocalAppData%\LumaDock`에 저장합니다. 밝기 등 하드웨어 값은 저장하거나 시작 시 덮어쓰지 않습니다. 여러 창의 조절 값은 동기화됩니다. 슬라이더는 마지막 조작 약 320ms 후 적용합니다.
+배치 설정과 오류 기록은 `%LocalAppData%\LumaDock`에 저장합니다. 밝기 등 하드웨어 값은 저장하거나 시작 시 덮어쓰지 않습니다. 여러 창의 조절 값은 동기화됩니다. 밝기 슬라이더를 움직이는 동안 모니터 밝기도 갱신됩니다.
 
 키보드·Windows 연동 밝기는 짧은 연속 입력을 최신 값으로 합쳐 대상 모니터에 병렬로 요청합니다. Windows가 이미 변경한 화면에는 같은 변화를 다시 적용하지 않습니다. 외장 화면 밝기는 변경 후 한 번 확인하며, 통신에 실패한 모니터는 추가 제어를 중지합니다.
 

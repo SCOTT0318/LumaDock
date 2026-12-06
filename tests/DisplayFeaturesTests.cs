@@ -140,6 +140,9 @@ internal static class DisplayFeaturesTests
         var input = Field<BrightnessInput>("brightnessInput");
         Check(!input.HotkeysAvailable && !input.RawInputAvailable && !input.WindowsEventsAvailable, "Demo settings never register global hotkeys, Raw Input or Windows brightness watchers");
         Invoke(window, "OnBrightnessDelta", 5);
+        var feedback = Field<System.Collections.IDictionary>("brightnessFeedback");
+        Check(feedback.Count == monitors.Count && feedback.Values.Cast<Window>().All(x => x.IsVisible && !x.ShowActivated &&
+            Descendants<TextBlock>(x).Any(t => t.Text == "77%")), "Keyboard brightness immediately shows the requested value on each target without activating the overlay");
         await WaitFor(() => !Field<bool>("applyingBrightness") && monitors.All(x => Brightness(x).Current == 77));
         Check(monitors.All(x => Brightness(x).Current == 77), "The integrated all-monitor input route changes every demo monitor together");
         var service = Field<MonitorService>("service");

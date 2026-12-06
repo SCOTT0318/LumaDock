@@ -36,11 +36,14 @@ internal static class BrightnessInputTests
             var usage = new BrightnessUsageTracker();
             Check(usage.Observe("device/1", new ushort[] { 0x6F }) == 1, "USB consumer brightness increment is recognized");
             Check(usage.Observe("device/1", new ushort[] { 0x6F }) == 0, "Held HID button is not re-applied for duplicate reports");
+            Check(usage.HeldDirection("device/1") == 1, "A transition-only HID report remains available for scheduled repeats");
             Check(usage.Observe("device/1", new ushort[0]) == 0 && usage.Observe("device/1", new ushort[] { 0x6F }) == 1, "A release permits the next brightness press");
             Check(usage.Observe("device/2", new ushort[] { 0x70 }) == -1, "USB consumer brightness decrement is recognized per report");
             Check(usage.Observe("device/3", new ushort[] { 0x79, 0x7A, 0xE9 }) == 0, "Keyboard backlight and volume usages are never interpreted as display brightness");
             Check(usage.Observe("device/4", new ushort[] { 0x6F, 0x70 }) == 0, "Contradictory simultaneous brightness usages are ignored");
+            Check(usage.HeldDirection("device/4") == 0 && usage.Observe("device/2", new ushort[0]) == 0 && usage.HeldDirection("device/2") == 0, "Contradictory inputs and release reports cannot generate repeats");
             usage.RemoveDevice("device/");
+            Check(usage.HeldDirection("device/1") == 0, "Unplugging clears the direction used by the repeat timer");
             Check(usage.Observe("device/1", new ushort[] { 0x6F }) == 1, "Removing a HID device clears its held-key state");
             Check(BrightnessInput.ValidShortcut(ModifierKeys.Control | ModifierKeys.Alt, Key.Up, Key.Down), "Default Ctrl+Alt brightness shortcuts are valid");
             Check(!BrightnessInput.ValidShortcut(ModifierKeys.None, Key.Up, Key.Down) && !BrightnessInput.ValidShortcut(ModifierKeys.Windows, Key.Up, Key.Down), "Unmodified and Windows-reserved shortcut combinations are rejected");

@@ -63,10 +63,9 @@ namespace MonitorControl
             enabled = Check("키보드로 모니터 밝기 조절", "키보드 밝기 조절 사용"); enabled.IsChecked = brightness.Enabled; enabled.Margin = new Thickness(0, 0, 0, 15); body.Children.Add(enabled);
             var inputs = new Border { Background = GlassTheme.Surface, BorderBrush = GlassTheme.Edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(17), Margin = new Thickness(0, 0, 0, 19) };
             var inputOptions = new StackPanel(); inputs.Child = inputOptions; body.Children.Add(inputs);
-            followWindows = Check("Windows 밝기 키 연동", "Windows 밝기 키 연동"); followWindows.IsChecked = brightness.FollowWindows; inputOptions.Children.Add(followWindows);
-            followWindows.ToolTip = "Fn 키를 Windows가 감지해야 합니다. 제조사 처리 방식에 따라 내장 화면도 함께 바뀔 수 있습니다. 감지되지 않으면 Ctrl + Alt + ↑ / ↓를 사용하세요.";
-            var nativeHint = Label("Windows에서 감지되는 밝기 변경을 모니터에 연동합니다.", 10, "#7F9BAE"); nativeHint.TextWrapping = TextWrapping.Wrap; nativeHint.Margin = new Thickness(25, 5, 0, 13); inputOptions.Children.Add(nativeHint);
-            hotkeys = Check("Ctrl + Alt + ↑ / ↓", "기본 밝기 단축키 사용"); hotkeys.IsChecked = brightness.UseHotkeys; inputOptions.Children.Add(hotkeys);
+            followWindows = Check("키보드 밝기 키 연동", "Windows 밝기 키 연동"); followWindows.IsChecked = brightness.FollowWindows; inputOptions.Children.Add(followWindows);
+            var nativeHint = Label("F열의 밝기 아이콘 키를 누르세요. 키보드 설정에 따라 Fn을 함께 누릅니다.", 10, "#7F9BAE"); nativeHint.TextWrapping = TextWrapping.Wrap; nativeHint.Margin = new Thickness(25, 5, 0, 13); inputOptions.Children.Add(nativeHint);
+            hotkeys = Check("보조 단축키 Ctrl + Alt + ↑ / ↓", "기본 밝기 단축키 사용"); hotkeys.IsChecked = brightness.UseHotkeys; inputOptions.Children.Add(hotkeys);
 
             body.Children.Add(Label("조절 대상", 11, "#9EB4C3"));
             mode = new ComboBox { DisplayMemberPath = "Label", SelectedValuePath = "Id", Margin = new Thickness(0, 9, 0, 12), HorizontalAlignment = HorizontalAlignment.Stretch };

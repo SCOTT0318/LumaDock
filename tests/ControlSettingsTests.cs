@@ -95,7 +95,7 @@ internal static class ControlSettingsTests
             settings.Brightness = null; settings.Monitors = null; store.Save(settings); loaded = store.Load();
             Check(loaded.Monitors.Count == 0 && loaded.Brightness != null && loaded.Brightness.StepPercent == 5, "Missing new preference groups become usable defaults");
             File.WriteAllText(path, "{\"Version\":1,\"RestoreWidgets\":false,\"Widgets\":[]}"); loaded = store.Load();
-            Check(!loaded.RestoreWidgets && !loaded.Brightness.Enabled && loaded.Brightness.FollowWindows && loaded.Brightness.UseHotkeys && loaded.CheckUpdatesOnStartup, "Legacy widget-only settings load with non-disruptive keyboard defaults");
+            Check(!loaded.RestoreWidgets && loaded.Brightness.Enabled && loaded.Brightness.FollowWindows && !loaded.Brightness.UseHotkeys && loaded.CheckUpdatesOnStartup, "Legacy widget-only settings enable native brightness keys and leave the optional shortcut off");
             Check(loaded.StartWithWindows && loaded.StartInTray, "Legacy settings adopt automatic startup and tray-only launch defaults");
             Check(loaded.HdmiSafeMode, "Existing installations adopt HDMI safety mode without rewriting their settings on load");
             settings = new WidgetSettings { Monitors = Enumerable.Range(0, 80).Select(x => new MonitorPreference { MonitorId = "monitor-" + x, Alias = "alias" }).ToList(),

@@ -271,14 +271,29 @@ private struct BrightnessHUD: View {
                 Spacer()
                 Text("\(value)%").font(.title2.weight(.medium)).monospacedDigit()
             }
-            ProgressView(value: Double(value), total: 100).tint(DockStyle.mint).labelsHidden()
+            levelBar
         }
         .padding(.horizontal, 17)
         .frame(width: Self.size.width, height: Self.size.height)
         .lumaGlassSurface(radius: 18)
+        .transaction { transaction in
+            transaction.animation = nil
+            transaction.disablesAnimations = true
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("밝기")
         .accessibilityValue("\(value)%")
+    }
+
+    private var levelBar: some View {
+        GeometryReader { geometry in
+            Capsule().fill(.primary.opacity(0.16))
+                .overlay(alignment: .leading) {
+                    Capsule().fill(DockStyle.mint)
+                        .frame(width: geometry.size.width * CGFloat(value) / 100)
+                }
+        }
+        .frame(height: 7)
     }
 }
 

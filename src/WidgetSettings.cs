@@ -28,9 +28,9 @@ namespace MonitorControl
 
     public sealed class BrightnessPreferences
     {
-        public bool Enabled;
+        public bool Enabled = true;
         public bool FollowWindows = true;
-        public bool UseHotkeys = true;
+        public bool UseHotkeys;
         public string Mode = "all";
         public List<string> SelectedMonitorIds = new List<string>();
         public int StepPercent = 5;

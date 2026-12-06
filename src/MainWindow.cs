@@ -33,6 +33,7 @@ namespace MonitorControl
         private readonly BrightnessInput brightnessInput;
         private readonly AppUpdater updater;
         private readonly BrightnessFlyout flyout;
+        private readonly Dictionary<MonitorDevice, BrightnessFeedback> brightnessFeedback = new Dictionary<MonitorDevice, BrightnessFeedback>();
         private DisplaySettingsWindow settingsWindow;
         private readonly Dictionary<MonitorDevice, int> pendingBrightness = new Dictionary<MonitorDevice, int>();
         private bool applyingBrightness, refreshNativeBrightness;
@@ -62,7 +63,7 @@ namespace MonitorControl
             service.HdmiSafeMode = widgets.Settings.HdmiSafeMode;
             startupToTray = startInTray || (!demo && String.IsNullOrEmpty(previewDirectory) && widgets.Settings.StartInTray);
             brightnessInput = new BrightnessInput(this, OnBrightnessDelta, SetStatus, demo);
-            brightnessTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
+            brightnessTimer = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(35) };
             brightnessTimer.Tick += delegate { brightnessTimer.Stop(); if (!applyingBrightness) ApplyPendingBrightness(); };
             updater = new AppUpdater(this, demo, RequestExit);
             updater.UpdateAvailable += NotifyUpdateAvailable;
@@ -132,6 +133,7 @@ namespace MonitorControl
             string oldId = selected == null ? null : selected.Id;
             foreach (var row in rows) row.Stop();
             brightnessTimer.Stop(); pendingBrightness.Clear(); refreshNativeBrightness = false; flyout.Suspend();
+            CloseBrightnessFeedback();
             widgets.BeforeScan();
             Element<Button>("RefreshButton").IsEnabled = false;
             Element<Button>("WidgetButton").IsEnabled = false;
@@ -403,7 +405,7 @@ namespace MonitorControl
 
         private void OnBrightnessDelta(int delta)
         {
-            if (closing || refreshing || recovering || delta == 0) return;
+            if (closing || refreshing || recovering) return;
             string source = brightnessInput.SourceKind, sourceInstance = brightnessInput.WindowsSourceInstance;
             // The Windows event already contains its panel's actual value. Querying
             // WMI again before sending the external writes adds visible lag.
@@ -417,6 +419,7 @@ namespace MonitorControl
                     OnFeatureChanged(monitor, feature);
                 }
             }
+            if (delta == 0) return;
             var point = Forms.Control.MousePosition;
             var targets = BrightnessRouting.Targets(monitors, widgets.Settings.Brightness, point.X, point.Y);
             foreach (var monitor in targets)
@@ -426,14 +429,21 @@ namespace MonitorControl
                 // the same delta to that panel a second time.
                 if (feature.Backend == "WMI" && (source == "raw" || (source == "windows" && String.Equals(monitor.WmiInstance, sourceInstance, StringComparison.OrdinalIgnoreCase))))
                 { pendingBrightness.Remove(monitor); continue; }
+                if (monitor.ControlFaulted)
+                {
+                    ShowBrightnessFeedback(monitor, feature.Percent(feature.Current), true);
+                    continue;
+                }
                 int desired;
                 if (!pendingBrightness.TryGetValue(monitor, out desired)) desired = feature.Percent(feature.Current);
-                pendingBrightness[monitor] = Math.Max(0, Math.Min(100, desired + delta));
+                int next = Math.Max(0, Math.Min(100, desired + delta));
+                if (next != desired) pendingBrightness[monitor] = next;
+                ShowBrightnessFeedback(monitor, next);
             }
-            if (source == "raw") refreshNativeBrightness = true;
+            if (source == "raw" && !brightnessInput.WindowsEventsAvailable && monitors.Any(x => x.WmiInstance != null)) refreshNativeBrightness = true;
             // Accumulate a short burst into one latest value per monitor. Do not
             // restart the timer on every event: held keys must still make progress.
-            if (!applyingBrightness && !brightnessTimer.IsEnabled) brightnessTimer.Start();
+            if ((pendingBrightness.Count > 0 || refreshNativeBrightness) && !applyingBrightness && !brightnessTimer.IsEnabled) brightnessTimer.Start();
         }
 
         private async void ApplyPendingBrightness()
@@ -451,7 +461,14 @@ namespace MonitorControl
                         {
                             if (result.Error != null) SetStatus(result.Device.Name + " · 밝기 변경 실패 · " + result.Error.Message);
                             int current;
-                            if (pendingBrightness.TryGetValue(result.Device, out current) && current == batch[result.Device]) pendingBrightness.Remove(result.Device);
+                            if (!pendingBrightness.TryGetValue(result.Device, out current) || current != batch[result.Device]) continue;
+                            pendingBrightness.Remove(result.Device);
+                            BrightnessFeedback feedback;
+                            if (brightnessFeedback.TryGetValue(result.Device, out feedback))
+                            {
+                                var feature = result.Device.Features.First(x => x.Definition.Code == 0x10);
+                                feedback.UpdateValue(feature.Percent(feature.Current), result.Error != null);
+                            }
                         }
                     }
                     // Native readback is for UI synchronization only; external
@@ -462,6 +479,21 @@ namespace MonitorControl
             }
             catch (Exception ex) { SetStatus("밝기 조회 실패 · " + ex.Message); pendingBrightness.Clear(); }
             finally { applyingBrightness = false; }
+        }
+
+        private void ShowBrightnessFeedback(MonitorDevice monitor, int percent, bool failed = false)
+        {
+            if (monitor.Width <= 0 || monitor.Height <= 0) return;
+            BrightnessFeedback feedback;
+            if (!brightnessFeedback.TryGetValue(monitor, out feedback))
+                brightnessFeedback.Add(monitor, feedback = new BrightnessFeedback(monitor));
+            feedback.Present(percent, failed);
+        }
+
+        private void CloseBrightnessFeedback()
+        {
+            foreach (var feedback in brightnessFeedback.Values) feedback.Close();
+            brightnessFeedback.Clear();
         }
 
         private void ShowWindow() { Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate(); }
@@ -486,6 +518,7 @@ namespace MonitorControl
             var monitor = monitors.FirstOrDefault(x => x.Id == id && x.IsHdmi);
             if (monitor == null) return;
             recovering = true; displayTimer.Stop(); brightnessTimer.Stop(); pendingBrightness.Clear(); refreshNativeBrightness = false;
+            CloseBrightnessFeedback();
             foreach (var row in rows) row.Stop();
             widgets.BeforeScan(); flyout.Suspend(); flyout.Hide(); IsEnabled = false;
             if (settingsWindow != null) settingsWindow.IsEnabled = false;
@@ -512,6 +545,7 @@ namespace MonitorControl
             if (closing) return;
             closing = true;
             brightnessTimer.Stop(); pendingBrightness.Clear(); brightnessInput.Dispose(); updater.Dispose(); flyout.Shutdown();
+            CloseBrightnessFeedback();
             if (settingsWindow != null) settingsWindow.Close();
             foreach (var row in rows) row.Stop();
             displayTimer.Stop(); IsEnabled = false; SetStatus("모니터 연결을 정리하고 있습니다…");
@@ -574,6 +608,8 @@ namespace MonitorControl
         private ComboBox combo;
         private Button apply;
         private bool updating, stopped;
+        private readonly bool brightness;
+        private bool pendingBrightness;
         private int writes;
         private readonly bool light;
         private int revision;
@@ -584,6 +620,7 @@ namespace MonitorControl
             service = monitorService; device = monitor; feature = control; report = status; refresh = rescan;
             onUserChange = userChange;
             light = lightTheme;
+            brightness = feature.Definition.Code == 0x10;
             Background = light ? GlassTheme.LightSurface : GlassTheme.Surface; BorderBrush = light ? GlassTheme.LightEdge : GlassTheme.Edge; BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(compact ? 11 : 14);
             Padding = compact ? new Thickness(14, 11, 14, 10) : new Thickness(23, 19, 23, 17); Margin = new Thickness(0, 0, 0, compact ? 8 : 12);
             var layout = new Grid(); Child = layout;
@@ -594,8 +631,20 @@ namespace MonitorControl
             name.ToolTip = feature.Definition.Hint;
             valueText = MainWindow.Text("", compact ? 25 : feature.Definition.Basic ? 34 : 24, light ? "#197E6E" : "#8CE8D3"); valueText.VerticalAlignment = VerticalAlignment.Center; valueText.FontWeight = FontWeights.Light; Grid.SetColumn(valueText, 1); heading.Children.Add(valueText);
             stateText = MainWindow.Text("", 10, "#728B99"); stateText.Margin = new Thickness(0, 4, 0, 0); Grid.SetRow(stateText, 2); layout.Children.Add(stateText);
-            timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(320) };
-            timer.Tick += async delegate { timer.Stop(); await CommitAsync(requested, revision); };
+            timer = new DispatcherTimer(brightness ? DispatcherPriority.Input : DispatcherPriority.Background)
+            { Interval = TimeSpan.FromMilliseconds(brightness ? 35 : 320) };
+            timer.Tick += async delegate {
+                timer.Stop();
+                if (brightness)
+                {
+                    while (!stopped && pendingBrightness)
+                    {
+                        pendingBrightness = false;
+                        await CommitAsync(requested, revision);
+                    }
+                }
+                else await CommitAsync(requested, revision);
+            };
             if (feature.Definition.Discrete) BuildDiscrete(layout);
             else
             {
@@ -610,7 +659,12 @@ namespace MonitorControl
                     stateText.Text = "변경 대기…";
                     stateText.Visibility = Visibility.Visible;
                     stateText.Foreground = MainWindow.Brush("#A4B9C5");
-                    timer.Stop(); timer.Start();
+                    if (brightness)
+                    {
+                        pendingBrightness = true;
+                        if (writes == 0 && !timer.IsEnabled) timer.Start();
+                    }
+                    else { timer.Stop(); timer.Start(); }
                 };
             }
             ShowConfirmed();
@@ -680,12 +734,12 @@ namespace MonitorControl
         { if (changed != null && changed != feature) return; if (!stopped && !timer.IsEnabled && writes == 0) ShowConfirmed(); }
 
         internal void CancelPending()
-        { if (stopped) return; revision++; timer.Stop(); ShowConfirmed(); }
+        { if (stopped) return; revision++; pendingBrightness = false; timer.Stop(); ShowConfirmed(); }
 
         public void Stop(bool flushPending = false)
         {
-            bool pending = timer.IsEnabled && !stopped;
-            stopped = true; revision++; timer.Stop();
+            bool pending = (timer.IsEnabled || pendingBrightness) && !stopped;
+            stopped = true; revision++; pendingBrightness = false; timer.Stop();
             if (flushPending && pending) ApplyDetachedAsync(requested);
         }
 
