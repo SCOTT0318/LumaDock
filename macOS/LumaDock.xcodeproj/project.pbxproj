@@ -1,0 +1,439 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		24BC6ABFD91C4646C36EDA5D /* LumaDock.icns in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = 5C8F69D90D23B516E1EDCBF6 /* LumaDock.icns */;
+		};
+		52B848A0A47DA98EA57C36FC /* LumaDockWidgets.appex in Embed App Extensions */ = {
+			isa = PBXBuildFile;
+			fileRef = 548FD657F9C797E295074572 /* LumaDockWidgets.appex */;
+			settings = { ATTRIBUTES = (RemoveHeadersOnCopy, ); };
+		};
+		A421BDDA70C34802AF21B110 /* Sparkle in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = A421BDDA70C34802AF21B112 /* Sparkle */;
+		};
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		FF4B17D1B3C8A7EF036E0437 /* Widget Proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B8D2338B916FD855775F09A2 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = EDCD7F1B79A1E54C6EDD2398;
+			remoteInfo = LumaDockWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		C4C44C6103173953F6C21BBD /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+							52B848A0A47DA98EA57C36FC /* LumaDockWidgets.appex in Embed App Extensions */,
+						);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		7EA09F9928CA89FA71959880 /* LumaDock.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			path = LumaDock.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		548FD657F9C797E295074572 /* LumaDockWidgets.appex */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.app-extension;
+			path = LumaDockWidgets.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		9AC3B5AD93CBC0305C62F78F /* Info.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Info.plist;
+			sourceTree = "<group>";
+		};
+		92243EBBEC89D67D61339837 /* WidgetInfo.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = WidgetInfo.plist;
+			sourceTree = "<group>";
+		};
+		EEFF4C620A6E4FA742834597 /* Widget.entitlements */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = Widget.entitlements;
+			sourceTree = "<group>";
+		};
+		A421BDDA70C34802AF21B113 /* SparkleAdHoc.entitlements */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = SparkleAdHoc.entitlements;
+			sourceTree = "<group>";
+		};
+		FADA61ECA58DD032322B19DE /* Version.xcconfig */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = Version.xcconfig;
+			sourceTree = "<group>";
+		};
+		5C8F69D90D23B516E1EDCBF6 /* LumaDock.icns */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.icns;
+			path = Resources/LumaDock.icns;
+			sourceTree = "<group>";
+		};
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		CAF85B0888D78F1F83771A07 /* Sources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		D509E493885298A23C55F83C /* Native */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Native;
+			sourceTree = "<group>";
+		};
+		E3C4B39D6D5013477C98CD58 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		33961F04421F2D2D2DC49F73 /* WidgetExtension */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = WidgetExtension;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		35CFEFB7D68294AB40242BAA /* LumaDock Frameworks Phase */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+							A421BDDA70C34802AF21B110 /* Sparkle in Frameworks */,
+						);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5DC48CDF1FDB991398F27575 /* LumaDockWidgets Frameworks Phase */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+						);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0BB0765602CC9BA993BEA866 /* Main Group */ = {
+			isa = PBXGroup;
+			children = (
+							CAF85B0888D78F1F83771A07 /* Sources */,
+							D509E493885298A23C55F83C /* Native */,
+							E3C4B39D6D5013477C98CD58 /* Shared */,
+							33961F04421F2D2D2DC49F73 /* WidgetExtension */,
+							5C8F69D90D23B516E1EDCBF6 /* LumaDock.icns */,
+							9AC3B5AD93CBC0305C62F78F /* Info.plist */,
+							92243EBBEC89D67D61339837 /* WidgetInfo.plist */,
+							EEFF4C620A6E4FA742834597 /* Widget.entitlements */,
+							A421BDDA70C34802AF21B113 /* SparkleAdHoc.entitlements */,
+							FADA61ECA58DD032322B19DE /* Version.xcconfig */,
+							4EDC8BFAFC6BD936B849F38C /* Products */,
+						);
+			sourceTree = "<group>";
+		};
+		4EDC8BFAFC6BD936B849F38C /* Products */ = {
+			isa = PBXGroup;
+			children = (
+							7EA09F9928CA89FA71959880 /* LumaDock.app */,
+							548FD657F9C797E295074572 /* LumaDockWidgets.appex */,
+						);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		28596E5EEEE75D0F35BEDA1A /* LumaDock */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4A1B616FCAAFDA27F0897C3E /* LumaDock Settings */;
+			buildPhases = (
+							052C48C7097C27261A6B00AE /* LumaDock Sources Phase */,
+							35CFEFB7D68294AB40242BAA /* LumaDock Frameworks Phase */,
+							26A201F3E7D6178A1172412C /* LumaDock Resources Phase */,
+							C4C44C6103173953F6C21BBD /* Embed App Extensions */,
+						);
+			buildRules = ();
+			dependencies = (
+							119A6C956C2639ED98A1A482 /* Widget Dependency */,
+						);
+			fileSystemSynchronizedGroups = (
+							CAF85B0888D78F1F83771A07 /* Sources */,
+							D509E493885298A23C55F83C /* Native */,
+							E3C4B39D6D5013477C98CD58 /* Shared */,
+						);
+			name = LumaDock;
+			packageProductDependencies = (
+				A421BDDA70C34802AF21B112 /* Sparkle */,
+			);
+			productName = LumaDock;
+			productReference = 7EA09F9928CA89FA71959880 /* LumaDock.app */;
+			productType = "com.apple.product-type.application";
+		};
+		EDCD7F1B79A1E54C6EDD2398 /* LumaDockWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E7358687FC01C7B0301786CF /* LumaDockWidgets Settings */;
+			buildPhases = (
+							F73B7F07CD4D870FFEC45EE9 /* LumaDockWidgets Sources Phase */,
+							5DC48CDF1FDB991398F27575 /* LumaDockWidgets Frameworks Phase */,
+							D482BED8197F2D772A5A730F /* LumaDockWidgets Resources Phase */,
+						);
+			buildRules = ();
+			dependencies = (
+						);
+			fileSystemSynchronizedGroups = (
+							E3C4B39D6D5013477C98CD58 /* Shared */,
+							33961F04421F2D2D2DC49F73 /* WidgetExtension */,
+						);
+			name = LumaDockWidgets;
+			productName = LumaDockWidgets;
+			productReference = 548FD657F9C797E295074572 /* LumaDockWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B8D2338B916FD855775F09A2 /* Project object */ = {
+			isa = PBXProject;
+			attributes = { BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 1620; };
+			buildConfigurationList = 7189E58BE0DB4170F0A50D14 /* Project Settings */;
+			developmentRegion = ko;
+			hasScannedForEncodings = 0;
+			knownRegions = (ko, en, Base);
+			mainGroup = 0BB0765602CC9BA993BEA866 /* Main Group */;
+			packageReferences = (
+				A421BDDA70C34802AF21B111 /* XCRemoteSwiftPackageReference "Sparkle" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 4EDC8BFAFC6BD936B849F38C /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+							28596E5EEEE75D0F35BEDA1A /* LumaDock */,
+							EDCD7F1B79A1E54C6EDD2398 /* LumaDockWidgets */,
+						);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		26A201F3E7D6178A1172412C /* LumaDock Resources Phase */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+							24BC6ABFD91C4646C36EDA5D /* LumaDock.icns in Resources */,
+						);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D482BED8197F2D772A5A730F /* LumaDockWidgets Resources Phase */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+						);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		052C48C7097C27261A6B00AE /* LumaDock Sources Phase */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+						);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F73B7F07CD4D870FFEC45EE9 /* LumaDockWidgets Sources Phase */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+						);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		119A6C956C2639ED98A1A482 /* Widget Dependency */ = {
+			isa = PBXTargetDependency;
+			target = EDCD7F1B79A1E54C6EDD2398 /* LumaDockWidgets */;
+			targetProxy = FF4B17D1B3C8A7EF036E0437 /* Widget Proxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		E20609128BE34B268B1C1700 /* Project Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = FADA61ECA58DD032322B19DE /* Version.xcconfig */;
+			buildSettings = {
+				ARCHS = "$(ARCHS_STANDARD)";
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_COMPILATION_MODE = incremental;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		06D9FAC4492C016BD6137653 /* Project Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = FADA61ECA58DD032322B19DE /* Version.xcconfig */;
+			buildSettings = {
+				ARCHS = "$(ARCHS_STANDARD)";
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ONLY_ACTIVE_ARCH = NO;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		F72AB151FFB1DCA7ADBEEB8D /* LumaDock Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "$(LUMADOCK_APP_ENTITLEMENTS)";
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				LUMADOCK_APP_ENTITLEMENTS = SparkleAdHoc.entitlements;
+				LUMADOCK_SPARKLE_FEED_URL = "https://github.com/SCOTT0318/LumaDock/releases/latest/download/appcast.xml";
+				LUMADOCK_UPDATE_PUBLIC_KEY = "n8X5OMAyGuQofI6lhtVrBcYJB9dRYKWgmhUPt5v0jg0=";
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				OTHER_LDFLAGS = ("$(inherited)", "-framework", IOKit, "-framework", ApplicationServices, );
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.scott0318.LumaDock;
+				PRODUCT_NAME = LumaDock;
+				SWIFT_OBJC_BRIDGING_HEADER = Native/DisplayBridge.h;
+			};
+			name = Debug;
+		};
+		5F93C9027B9AC4592DE4FCB0 /* LumaDock Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "$(LUMADOCK_APP_ENTITLEMENTS)";
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				LUMADOCK_APP_ENTITLEMENTS = SparkleAdHoc.entitlements;
+				LUMADOCK_SPARKLE_FEED_URL = "https://github.com/SCOTT0318/LumaDock/releases/latest/download/appcast.xml";
+				LUMADOCK_UPDATE_PUBLIC_KEY = "n8X5OMAyGuQofI6lhtVrBcYJB9dRYKWgmhUPt5v0jg0=";
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				OTHER_LDFLAGS = ("$(inherited)", "-framework", IOKit, "-framework", ApplicationServices, );
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.scott0318.LumaDock;
+				PRODUCT_NAME = LumaDock;
+				SWIFT_OBJC_BRIDGING_HEADER = Native/DisplayBridge.h;
+			};
+			name = Release;
+		};
+		D3D1AF31EDCD0A84A663E680 /* LumaDockWidgets Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Widget.entitlements;
+				ENABLE_APP_SANDBOX = YES;
+				INFOPLIST_FILE = WidgetInfo.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @executable_path/../../../../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.scott0318.LumaDock.Widgets;
+				PRODUCT_NAME = LumaDockWidgets;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		79AF337959F5855908492D99 /* LumaDockWidgets Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Widget.entitlements;
+				ENABLE_APP_SANDBOX = YES;
+				INFOPLIST_FILE = WidgetInfo.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @executable_path/../../../../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.scott0318.LumaDock.Widgets;
+				PRODUCT_NAME = LumaDockWidgets;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		7189E58BE0DB4170F0A50D14 /* Project Settings */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+							E20609128BE34B268B1C1700 /* Project Debug */,
+							06D9FAC4492C016BD6137653 /* Project Release */,
+						);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4A1B616FCAAFDA27F0897C3E /* LumaDock Settings */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+							F72AB151FFB1DCA7ADBEEB8D /* LumaDock Debug */,
+							5F93C9027B9AC4592DE4FCB0 /* LumaDock Release */,
+						);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E7358687FC01C7B0301786CF /* LumaDockWidgets Settings */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+							D3D1AF31EDCD0A84A663E680 /* LumaDockWidgets Debug */,
+							79AF337959F5855908492D99 /* LumaDockWidgets Release */,
+						);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		A421BDDA70C34802AF21B111 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.10.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A421BDDA70C34802AF21B112 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A421BDDA70C34802AF21B111 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = B8D2338B916FD855775F09A2 /* Project object */;
+}

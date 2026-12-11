@@ -1,8 +1,8 @@
-#ifndef AppVersion
-  #define AppVersion "1.0.3"
-#endif
 #ifndef ProjectRoot
   #define ProjectRoot SourcePath + ".."
+#endif
+#ifndef AppVersion
+  #define AppVersion GetStringFileInfo(ProjectRoot + "\bin\LumaDock.exe", "ProductVersion")
 #endif
 #ifndef OutputRoot
   #define OutputRoot ProjectRoot + "\artifacts"
@@ -46,6 +46,8 @@ SetupIconFile={#ProjectRoot}\assets\MonitorControl.ico
 UninstallDisplayIcon={app}\LumaDock.exe
 UninstallDisplayName=LumaDock
 VersionInfoVersion={#AppVersion}.0
+VersionInfoTextVersion={#AppVersion}.0
+VersionInfoProductTextVersion={#AppVersion}
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern dark polar includetitlebar hidebevels

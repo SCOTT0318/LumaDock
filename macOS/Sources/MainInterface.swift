@@ -1,8 +1,9 @@
 import AppKit
 import SwiftUI
+import WidgetKit
 
 @MainActor
-final class MainInterface: NSObject {
+final class MainInterface: NSObject, NSPopoverDelegate {
     private let controller: DisplayController
     private let preferences: AppPreferences
     private let showWidgets: (String?) -> Void
@@ -12,9 +13,12 @@ final class MainInterface: NSObject {
     private let selection = MonitorSelection()
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let popover = NSPopover()
+    private var popoverDismissalMonitors: [Any] = []
     private var mainWindow: NSWindow?
     private var settingsWindow: NSWindow?
+    private var systemWidgetWindow: NSWindow?
     private var identifier: NSPanel?
+    private var brightnessHUDs: [CGDirectDisplayID: BrightnessHUDPanel] = [:]
 
     var selectedMonitorID: String? { selection.current(in: controller.monitors)?.id }
 
@@ -38,7 +42,7 @@ final class MainInterface: NSObject {
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         popover.behavior = .transient
-        popover.appearance = NSAppearance(named: .darkAqua)
+        popover.delegate = self
         if NSApp.mainMenu == nil { installAppMenu() }
     }
 
@@ -53,8 +57,9 @@ final class MainInterface: NSObject {
             add("설정…", #selector(showSettings), to: menu)
             add("업데이트 확인…", #selector(update), to: menu)
             menu.addItem(.separator())
-            add("위젯 설정…", #selector(widgets), to: menu)
-            add("위젯 표시 / 숨기기", #selector(togglePanels), to: menu)
+            if #available(macOS 14, *) { add("macOS 위젯…", #selector(widgets), to: menu) }
+            add("플로팅 패널 설정…", #selector(panelSettings), to: menu)
+            add("플로팅 패널 표시 / 숨기기", #selector(togglePanels), to: menu)
             menu.addItem(.separator())
             add("모니터 다시 검색", #selector(rescan), to: menu)
             menu.addItem(.separator())
@@ -119,7 +124,7 @@ final class MainInterface: NSObject {
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
         window.title = title
-        window.appearance = NSAppearance(named: .darkAqua)
+        LumaGlass.configure(window, fullSize: true)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: view)
         window.contentMinSize = minimum
@@ -147,13 +152,78 @@ final class MainInterface: NSObject {
         popover.contentViewController = NSHostingController(rootView: view)
         popover.contentSize = NSSize(width: 390, height: height)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
+        monitorPopoverDismissal()
     }
 
-    @objc private func widgets() { showWidgets(selectedMonitorID) }
+    private func monitorPopoverDismissal() {
+        guard popover.isShown, popoverDismissalMonitors.isEmpty else { return }
+        // A menu bar app can show the popover while another app remains active.
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        let local = NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self] event in
+            guard let self, self.popover.isShown else { return event }
+            if let window = event.window, window === self.popover.contentViewController?.view.window {
+                return event
+            }
+            if let button = self.statusItem.button, let window = event.window, window === button.window,
+               button.bounds.contains(button.convert(event.locationInWindow, from: nil)) {
+                return event
+            }
+            self.popover.performClose(nil)
+            return event
+        }
+        let global = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in
+            self?.popover.performClose(nil)
+        }
+        popoverDismissalMonitors = [local, global].compactMap { $0 }
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        for monitor in popoverDismissalMonitors { NSEvent.removeMonitor(monitor) }
+        popoverDismissalMonitors.removeAll()
+    }
+
+    func openWidgetMonitor(_ id: String?) {
+        if let id, !controller.monitors.contains(where: { $0.id == id }) {
+            showMainWindow()
+            let alert = NSAlert()
+            alert.messageText = "위젯에 선택한 모니터가 연결되어 있지 않습니다."
+            if let mainWindow { alert.beginSheetModal(for: mainWindow) }
+            return
+        }
+        if let id { selection.id = id }
+        showMainWindow()
+    }
+
+    @objc private func widgets() {
+        guard #available(macOS 14, *) else { panelSettings(); return }
+        if systemWidgetWindow == nil {
+            let view = SystemWidgetSettings(openPanels: { [weak self] in self?.panelSettings() })
+            systemWidgetWindow = makeWindow("macOS 위젯 · LumaDock", size: NSSize(width: 494, height: 320),
+                                            minimum: NSSize(width: 415, height: 280), view: view)
+        }
+        present(systemWidgetWindow)
+    }
+    @objc private func panelSettings() { showWidgets(selectedMonitorID) }
     @objc private func togglePanels() { toggleWidgets() }
     @objc private func update() { checkUpdates() }
     @objc private func rescan() { controller.refresh() }
     @objc private func quit() { NSApp.terminate(nil) }
+
+    func showBrightnessHUD(_ levels: [(monitor: DockMonitor, value: Int)]) {
+        let screens = NSScreen.screens
+        for (monitor, value) in levels {
+            let displayID = monitor.displayID
+            guard let screen = screens.first(where: {
+                ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == displayID
+            }) else { continue }
+            let hud = brightnessHUDs[displayID] ?? BrightnessHUDPanel()
+            brightnessHUDs[displayID] = hud
+            hud.show(value: value, in: screen.visibleFrame) { [weak self] in
+                self?.brightnessHUDs[displayID] = nil
+            }
+        }
+    }
 
     private func identify(_ monitor: DockMonitor) {
         let frame = NSScreen.screens.first(where: {
@@ -164,8 +234,8 @@ final class MainInterface: NSObject {
         let label = DisplayLayout.name(monitor, preferences)
         let overlay = VStack(spacing: 8) {
             Text(String(number)).font(.system(size: 65, weight: .medium)).foregroundColor(DockStyle.mint)
-            Text(label).font(.headline).foregroundColor(.white).lineLimit(1)
-        }.frame(width: 240, height: 145).background(DockStyle.sidebar).cornerRadius(18)
+            Text(label).font(.headline).foregroundStyle(.primary).lineLimit(1)
+        }.frame(width: 240, height: 145).lumaGlassSurface(radius: 24)
         identifier?.orderOut(nil)
         let panel = NSPanel(contentRect: NSRect(x: frame.midX - 120, y: frame.midY - 72, width: 240, height: 145),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -185,37 +255,83 @@ final class MainInterface: NSObject {
     }
 }
 
+@MainActor
+private final class BrightnessHUDPanel {
+    private let panel: NSPanel
+    private let content = NSHostingView(rootView: BrightnessHUD(value: 0))
+    private var hideTask: Task<Void, Never>?
+
+    init() {
+        panel = NSPanel(contentRect: NSRect(origin: .zero, size: BrightnessHUD.size),
+                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.contentView = content
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.level = .statusBar
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.ignoresMouseEvents = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+    }
+
+    func show(value: Int, in frame: NSRect, onHide: @escaping () -> Void) {
+        content.rootView = BrightnessHUD(value: value)
+        let origin = NSPoint(x: frame.midX - BrightnessHUD.size.width / 2, y: frame.minY + 66)
+        if panel.frame.origin != origin { panel.setFrameOrigin(origin) }
+        if !panel.isVisible { panel.orderFrontRegardless() }
+
+        hideTask?.cancel()
+        hideTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.25))
+            guard !Task.isCancelled, let self else { return }
+            self.panel.orderOut(nil)
+            onHide()
+        }
+    }
+}
+
+private struct BrightnessHUD: View {
+    static let size = NSSize(width: 242, height: 74)
+    let value: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Label("밝기", systemImage: "sun.max.fill").font(.callout.weight(.semibold))
+                Spacer()
+                Text("\(value)%").font(.title2.weight(.medium)).monospacedDigit()
+            }
+            levelBar
+        }
+        .padding(.horizontal, 17)
+        .frame(width: Self.size.width, height: Self.size.height)
+        .lumaGlassSurface(radius: 18)
+        .transaction { transaction in
+            transaction.animation = nil
+            transaction.disablesAnimations = true
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("밝기")
+        .accessibilityValue("\(value)%")
+    }
+
+    private var levelBar: some View {
+        GeometryReader { geometry in
+            Capsule().fill(.primary.opacity(0.16))
+                .overlay(alignment: .leading) {
+                    Capsule().fill(DockStyle.mint)
+                        .frame(width: geometry.size.width * CGFloat(value) / 100)
+                }
+        }
+        .frame(height: 7)
+    }
+}
+
 private enum DockStyle {
-    static let background = Color(red: 0.054, green: 0.078, blue: 0.106)
-    static let sidebar = Color(red: 0.071, green: 0.106, blue: 0.141)
-    static let card = Color(red: 0.094, green: 0.137, blue: 0.180)
-    static let map = Color(red: 0.063, green: 0.122, blue: 0.161)
-    static let border = Color(red: 0.176, green: 0.239, blue: 0.286)
-    static let selected = Color(red: 0.125, green: 0.212, blue: 0.188)
-    static let mint = Color(red: 0.55, green: 0.91, blue: 0.83)
-    static let text = Color(red: 0.91, green: 0.95, blue: 0.97)
-    static let secondary = Color(red: 0.56, green: 0.66, blue: 0.73)
+    static let mint = LumaGlass.accent
+    static let secondary = Color(nsColor: .secondaryLabelColor)
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-}
-
-private extension View {
-    func dockCard(_ fill: Color = DockStyle.card, border: Color = DockStyle.border, radius: CGFloat = 11) -> some View {
-        background(RoundedRectangle(cornerRadius: radius).fill(fill))
-            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(border, lineWidth: 1))
-    }
-    func dockAppearance() -> some View {
-        preferredColorScheme(.dark).foregroundColor(DockStyle.text).tint(DockStyle.mint)
-    }
-}
-
-private struct DockButton: ButtonStyle {
-    var prominent = false
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.system(size: 12, weight: .medium)).padding(.horizontal, 12).padding(.vertical, 8)
-            .foregroundColor(prominent ? DockStyle.background : DockStyle.text)
-            .dockCard(prominent ? DockStyle.mint : DockStyle.card, border: prominent ? DockStyle.mint : DockStyle.border, radius: 7)
-            .opacity(configuration.isPressed ? 0.72 : 1)
-    }
 }
 
 private final class MonitorSelection: ObservableObject {
@@ -276,8 +392,7 @@ private struct DisplayArrangement: View {
                             .font(.system(size: min(20, max(9, height * 0.32)), weight: .semibold))
                             .foregroundColor(active ? DockStyle.mint : DockStyle.secondary)
                             .frame(width: width, height: height)
-                            .dockCard(active ? DockStyle.selected : DockStyle.card,
-                                      border: active ? DockStyle.mint : DockStyle.border, radius: 6)
+                            .lumaGlassSurface(selected: active, interactive: true, radius: 8)
                     }.buttonStyle(.plain)
                         .accessibilityLabel("\(monitor.name), 디스플레이 \(DisplayLayout.number(monitor, in: monitors))")
                         .accessibilityAddTraits(active ? .isSelected : [])
@@ -285,7 +400,7 @@ private struct DisplayArrangement: View {
                                   y: available.height / 2 - (monitor.frame.midY - bounds.midY) * scale)
                 }
             }
-        }.dockCard(DockStyle.map)
+        }.background(.quaternary.opacity(0.38), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 
@@ -303,7 +418,7 @@ private struct MonitorDashboard: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                sidebar.frame(width: 254)
+                sidebar.frame(width: 228)
                 Divider()
                 VStack(spacing: 0) {
                     toolbar
@@ -318,7 +433,7 @@ private struct MonitorDashboard: View {
                                     featureSections(monitor)
                                 }.padding(.bottom, 10)
                             }
-                        }.padding(.horizontal, 30).padding(.top, 27)
+                        }.padding(.horizontal, 26).padding(.top, 18)
                     } else {
                         VStack(spacing: 12) {
                             Image(systemName: "display").font(.system(size: 36)).foregroundColor(DockStyle.mint)
@@ -333,24 +448,24 @@ private struct MonitorDashboard: View {
                 Text(controller.isScanning ? "모니터 검색 중…" : selected?.status ?? "연결 대기").lineLimit(1)
                 Spacer()
                 Text("LumaDock  \(DockStyle.version)")
-            }.font(.caption2).foregroundColor(DockStyle.secondary).padding(.horizontal, 17).frame(height: 36)
-        }.background(DockStyle.background).dockAppearance()
+            }.font(.caption).foregroundColor(DockStyle.secondary).padding(.horizontal, 20).frame(height: 30)
+        }.foregroundStyle(.primary).tint(DockStyle.mint).lumaWindowBackdrop()
     }
 
     private var toolbar: some View {
         HStack(spacing: 7) {
-            Text("디스플레이").font(.headline)
+            Label("디스플레이", systemImage: "display.2").font(.headline)
             Spacer()
             if isDemo {
                 Text("DEMO").font(.caption2.bold()).foregroundColor(DockStyle.mint)
-                    .padding(5).background(DockStyle.selected, in: RoundedRectangle(cornerRadius: 4))
+                    .padding(5).background(DockStyle.mint.opacity(0.14), in: Capsule())
             }
-            Button("다시 검색") { controller.refresh() }.disabled(controller.isScanning)
-            Button("메뉴 막대로", action: hide)
-            Button("설정", action: showSettings)
+            Button { controller.refresh() } label: { Label("다시 검색", systemImage: "arrow.clockwise") }.disabled(controller.isScanning)
+            Button(action: hide) { Image(systemName: "menubar.arrow.up.rectangle") }.accessibilityLabel("메뉴 막대로").help("메뉴 막대로")
+            Button(action: showSettings) { Label("설정", systemImage: "slider.horizontal.3") }
             Button(action: showWidgets) { Label("위젯", systemImage: "square.grid.2x2.fill") }
-                .buttonStyle(DockButton(prominent: true))
-        }.buttonStyle(DockButton()).padding(.horizontal, 20).frame(height: 86)
+                .lumaGlassButton(prominent: true)
+        }.lumaGlassButton().controlSize(.large).padding(.horizontal, 24).frame(height: 58)
     }
 
     private var sidebar: some View {
@@ -364,7 +479,7 @@ private struct MonitorDashboard: View {
                 Spacer()
                 Text(String(format: "%02d", controller.monitors.count)).monospacedDigit()
                     .padding(.horizontal, 6).padding(.vertical, 3)
-                    .background(DockStyle.card, in: RoundedRectangle(cornerRadius: 4))
+                    .background(.quaternary, in: Capsule())
             }.font(.caption.weight(.semibold)).foregroundColor(DockStyle.secondary)
             ScrollView {
                 VStack(spacing: 9) {
@@ -382,13 +497,12 @@ private struct MonitorDashboard: View {
                                 Text(DisplayLayout.subtitle(monitor, in: controller.monitors)).font(.caption2)
                                     .foregroundColor(DockStyle.secondary).lineLimit(1)
                             }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
-                                .dockCard(active ? DockStyle.selected : DockStyle.card,
-                                          border: active ? DockStyle.mint.opacity(0.7) : DockStyle.border, radius: 8)
+                                .lumaGlassSurface(selected: active, interactive: true, radius: 15)
                         }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
                     }
                 }
             }
-        }.padding(20).background(DockStyle.sidebar)
+        }.padding(16).background(.quaternary.opacity(0.32))
     }
 
     private func header(_ monitor: DockMonitor) -> some View {
@@ -403,7 +517,7 @@ private struct MonitorDashboard: View {
             Spacer(minLength: 4)
             Text(isDemo ? "데모 모니터" : (monitor.isBuiltin ? "내장 화면" : "외장 화면"))
                 .font(.caption2.weight(.medium)).foregroundColor(DockStyle.mint)
-                .padding(.horizontal, 9).padding(.vertical, 5).dockCard(DockStyle.selected, radius: 6)
+                .padding(.horizontal, 9).padding(.vertical, 5).lumaGlassSurface(selected: true, radius: 8)
         }
     }
 
@@ -423,8 +537,8 @@ private struct MonitorDashboard: View {
                     if let url = URL(string: "x-apple.systempreferences:com.apple.Displays-Settings.extension") {
                         NSWorkspace.shared.open(url)
                     }
-                }.buttonStyle(DockButton())
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(16).dockCard()
+                }.lumaGlassButton()
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(16).lumaGlassSurface()
         }
         if !extra.isEmpty {
             Text("추가 설정").font(.subheadline.weight(.semibold)).padding(.top, 4)
@@ -479,7 +593,7 @@ private struct DisplayControlRow: View {
                     }.labelsHidden().disabled(feature.choices.isEmpty)
                     Button("적용") {
                         if feature.kind == .input { edit.confirmInput = true } else { apply(choice); edit.value = nil }
-                    }.disabled(choice == feature.current || !feature.choices.contains(choice))
+                    }.lumaGlassButton().disabled(choice == feature.current || !feature.choices.contains(choice))
                 }.alert("입력 소스 전환", isPresented: $edit.confirmInput) {
                     Button("취소", role: .cancel) { }
                     Button("전환") { apply(choice); edit.value = nil }
@@ -489,7 +603,7 @@ private struct DisplayControlRow: View {
             } else {
                 LumaSlider(feature.title, value: Binding(get: { feature.current }, set: apply)).frame(height: 30)
             }
-        }.padding(compact ? 12 : 18).dockCard()
+        }.padding(compact ? 12 : 18).lumaGlassSurface(radius: compact ? 14 : 20)
     }
 }
 
@@ -510,9 +624,9 @@ private struct BrightnessPopover: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("밝기").font(.title3.weight(.semibold))
+                Label("밝기", systemImage: "sun.max").font(.title3.weight(.semibold))
                 Spacer()
-                Button(action: close) { Image(systemName: "xmark") }.buttonStyle(.plain).accessibilityLabel("밝기 팝업 닫기")
+                Button(action: close) { Image(systemName: "xmark") }.lumaGlassButton().accessibilityLabel("밝기 팝업 닫기")
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 13) {
@@ -538,8 +652,8 @@ private struct BrightnessPopover: View {
             HStack {
                 Button(action: settings) { Text("설정").frame(maxWidth: .infinity) }
                 Button(action: open) { Text("LumaDock 열기").frame(maxWidth: .infinity) }
-            }.buttonStyle(DockButton())
-        }.padding(16).frame(width: 390, height: height).background(DockStyle.map).dockAppearance()
+            }.lumaGlassButton()
+        }.padding(16).frame(width: 390, height: height).tint(DockStyle.mint).lumaWindowBackdrop()
     }
 
     private var allBrightness: some View {
@@ -556,7 +670,7 @@ private struct BrightnessPopover: View {
             LumaSlider("전체 밝기", value: Binding(get: { mean }, set: { value in
                 for (monitor, _) in targets { controller.set(.brightness, value: value, on: monitor.id) }
             })).frame(height: 30).disabled(targets.isEmpty || controller.isScanning).accessibilityValue(label)
-        }.padding(13).dockCard(DockStyle.selected, border: DockStyle.mint.opacity(0.45))
+        }.padding(13).lumaGlassSurface(selected: true, radius: 18)
     }
 }
 
@@ -564,10 +678,9 @@ private final class PreferenceDraft: ObservableObject {
     @Published var aliases: [String: String]
     @Published var login: Bool
     @Published var menuOnly: Bool
-    @Published var autoUpdate: Bool
     @Published var safeMode: Bool
     @Published var followSystemBrightness: Bool
-    @Published var keyboard: Bool
+    @Published var mediaKeys: Bool
     @Published var target: String
     @Published var targets: Set<String>
     @Published var step: Int
@@ -578,10 +691,9 @@ private final class PreferenceDraft: ObservableObject {
         aliases = preferences.aliases
         login = preferences.loginEnabled
         menuOnly = preferences.startHidden
-        autoUpdate = preferences.checkUpdatesOnStart
         safeMode = preferences.hdmiSafeMode
         followSystemBrightness = preferences.followSystemBrightness
-        keyboard = preferences.hotkeysEnabled
+        mediaKeys = preferences.externalMediaKeys
         target = preferences.brightnessTarget
         targets = preferences.selectedTargets
         step = preferences.brightnessStep
@@ -612,7 +724,7 @@ private struct DisplayPreferencesView: View {
                 Text("모니터 및 밝기").font(.system(size: 23, weight: .semibold))
                 Spacer()
                 Text("LumaDock \(DockStyle.version)").font(.caption).foregroundColor(DockStyle.secondary)
-            }.padding(.horizontal, 28).padding(.vertical, 22).background(DockStyle.sidebar)
+            }.padding(.horizontal, 28).padding(.vertical, 18)
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -632,11 +744,10 @@ private struct DisplayPreferencesView: View {
                     Toggle("Mac 로그인 시 자동 실행", isOn: $draft.login)
                     Toggle("메뉴 막대에서 시작", isOn: $draft.menuOnly)
                     Divider().padding(.vertical, 6)
-                    Text("업데이트").font(.headline)
                     HStack {
-                        Toggle("앱 실행 시 업데이트 확인", isOn: $draft.autoUpdate)
+                        Text("업데이트").font(.headline)
                         Spacer()
-                        Button("업데이트 확인", action: checkUpdates).buttonStyle(DockButton())
+                        Button("업데이트 확인", action: checkUpdates).lumaGlassButton()
                     }
                 }.toggleStyle(.checkbox).frame(maxWidth: .infinity, alignment: .leading).padding(25)
             }
@@ -644,10 +755,10 @@ private struct DisplayPreferencesView: View {
             HStack {
                 Text(draft.message).font(.caption).foregroundColor(DockStyle.secondary).fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Button("닫기", action: close).buttonStyle(DockButton())
-                Button("저장", action: save).buttonStyle(DockButton(prominent: true))
-            }.padding(.horizontal, 25).padding(.vertical, 13).background(DockStyle.sidebar)
-        }.background(DockStyle.background).dockAppearance()
+                Button("닫기", action: close).lumaGlassButton()
+                Button("저장", action: save).lumaGlassButton(prominent: true)
+            }.padding(.horizontal, 25).padding(.vertical, 13)
+        }.foregroundStyle(.primary).tint(DockStyle.mint).lumaWindowBackdrop()
     }
 
     private func highlight(_ monitor: DockMonitor) {
@@ -658,7 +769,7 @@ private struct DisplayPreferencesView: View {
     private func aliasEditor(_ monitor: DockMonitor) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Text(String(DisplayLayout.number(monitor, in: controller.monitors))).font(.subheadline.weight(.semibold))
-                .foregroundColor(DockStyle.mint).frame(width: 28, height: 28).dockCard(DockStyle.selected, radius: 6)
+                .foregroundColor(DockStyle.mint).frame(width: 28, height: 28).lumaGlassSurface(selected: true, radius: 8)
             VStack(alignment: .leading, spacing: 5) {
                 TextField(monitor.name, text: Binding(get: { draft.aliases[monitor.id] ?? "" },
                                                       set: { draft.aliases[monitor.id] = String($0.prefix(80)) }))
@@ -666,17 +777,23 @@ private struct DisplayPreferencesView: View {
                 Text("\(monitor.name)  ·  \(DisplayLayout.subtitle(monitor, in: controller.monitors))")
                     .font(.caption2).foregroundColor(DockStyle.secondary)
             }
-            Button("식별") { highlight(monitor) }.buttonStyle(DockButton())
-        }.padding(13).dockCard()
+            Button("식별") { highlight(monitor) }.lumaGlassButton()
+        }.padding(13).lumaGlassSurface()
     }
 
     private var keyboardSection: some View {
         VStack(alignment: .leading, spacing: 13) {
             Text("키보드 밝기 조절").font(.headline)
-            Toggle("내장 화면 밝기 변경 연동", isOn: $draft.followSystemBrightness)
-            Text("밝기 키나 macOS 설정에서 내장 화면 밝기를 바꾸면 아래에서 지정한 외장 모니터도 같은 폭으로 조절합니다.")
+            Toggle("키보드 밝기 키로 외장 모니터 조절", isOn: $draft.mediaKeys)
+            Text("MacBook에서는 밝기 아이콘이 있는 F1·F2를 누르세요. 표준 기능 키를 사용하는 경우 Fn(🌐)과 함께 누르세요. Windows 배열 키보드에서는 Fn과 밝기 아이콘이 있는 기능 키를 함께 누르세요.")
                 .font(.caption).foregroundColor(DockStyle.secondary)
-            Toggle("Control + Option + ↑ / ↓", isOn: $draft.keyboard)
+            if draft.mediaKeys && !preferences.mediaKeyStatus.isEmpty {
+                Text(preferences.mediaKeyStatus).font(.caption)
+                Button("입력 모니터링 설정 열기", action: preferences.requestMediaKeyAccess).lumaGlassButton()
+            }
+            Toggle("내장 화면 밝기 변경도 연동", isOn: $draft.followSystemBrightness)
+            Text("macOS에서 내장 화면 밝기가 바뀌면 선택한 외장 모니터에도 변경 폭을 적용합니다.")
+                .font(.caption).foregroundColor(DockStyle.secondary)
             VStack(alignment: .leading, spacing: 9) {
                 Picker("조절 대상", selection: $draft.target) {
                     Text("모두 함께").tag("all")
@@ -691,17 +808,20 @@ private struct DisplayPreferencesView: View {
                     }
                 }
                 HStack {
-                    Text("단축키로 한 번에 조절할 밝기").font(.caption)
+                    Text("키 입력 한 번당 밝기 변화량").font(.caption)
                     Spacer()
                     Text("\(draft.step)%").foregroundColor(DockStyle.mint).monospacedDigit()
                 }
-                LumaSlider("단축키로 한 번에 조절할 밝기", value: $draft.step, range: 1...20).frame(height: 30).disabled(!draft.keyboard)
-            }.padding(14).dockCard().disabled(!draft.keyboard && !draft.followSystemBrightness)
+                LumaSlider("키 입력 한 번당 밝기 변화량", value: $draft.step, range: 1...20)
+                    .frame(height: 30).disabled(!draft.mediaKeys)
+            }.padding(14).lumaGlassSurface().disabled(!hasBrightnessInput)
         }
     }
 
+    private var hasBrightnessInput: Bool { draft.mediaKeys || draft.followSystemBrightness }
+
     private func save() {
-        if (draft.keyboard || draft.followSystemBrightness) && draft.target == "selected" && draft.targets.isEmpty {
+        if hasBrightnessInput && draft.target == "selected" && draft.targets.isEmpty {
             draft.message = "밝기를 조절할 모니터를 선택해 주세요."
             return
         }
@@ -712,9 +832,9 @@ private struct DisplayPreferencesView: View {
                 return name.isEmpty ? nil : name
             }
             preferences.startHidden = draft.menuOnly
-            preferences.checkUpdatesOnStart = draft.autoUpdate
             preferences.followSystemBrightness = draft.followSystemBrightness
-            preferences.hotkeysEnabled = draft.keyboard
+            if draft.mediaKeys && !preferences.externalMediaKeys { preferences.requestMediaKeyAccess() }
+            preferences.externalMediaKeys = draft.mediaKeys
             preferences.brightnessTarget = draft.target
             preferences.selectedTargets = draft.targets
             preferences.brightnessStep = draft.step
@@ -726,7 +846,7 @@ private struct DisplayPreferencesView: View {
     }
 }
 
-// Keep AppKit slider tracking, keyboard controls and accessibility while drawing the original WPF track and thumb.
+// The native control supplies tracking, keyboard actions, accessibility and the current macOS appearance.
 struct LumaSlider: NSViewRepresentable {
     let label: String
     @Binding var value: Int
@@ -743,7 +863,7 @@ struct LumaSlider: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSSlider {
         let slider = NSSlider()
-        slider.cell = LumaSliderCell()
+        slider.trackFillColor = LumaGlass.appearanceAccent
         slider.sliderType = .linear
         slider.target = context.coordinator
         slider.action = #selector(Coordinator.changed(_:))
@@ -769,73 +889,66 @@ struct LumaSlider: NSViewRepresentable {
     }
 }
 
-private final class LumaSliderCell: NSSliderCell {
-    private let mint = NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.darkAqua, .aqua]) == .aqua
-            ? NSColor(srgbRed: 25/255, green: 126/255, blue: 110/255, alpha: 1)
-            : NSColor(srgbRed: 140/255, green: 232/255, blue: 211/255, alpha: 1)
-    }
-    private let track = NSColor(srgbRed: 51/255, green: 66/255, blue: 75/255, alpha: 1)
-    private let ring = NSColor(srgbRed: 66/255, green: 109/255, blue: 102/255, alpha: 1)
-    private let thumb = NSColor(srgbRed: 193/255, green: 245/255, blue: 233/255, alpha: 1)
-
-    override func drawBar(inside rect: NSRect, flipped: Bool) {
-        let bar = NSRect(x: rect.minX, y: rect.midY - 2.5, width: rect.width, height: 5)
-        track.setFill()
-        NSBezierPath(roundedRect: bar, xRadius: 2.5, yRadius: 2.5).fill()
-        let width = min(bar.width, max(0, knobRect(flipped: flipped).midX - bar.minX))
-        let fill = NSRect(x: bar.minX, y: bar.minY, width: width, height: bar.height)
-        mint.withAlphaComponent(isEnabled ? 1 : 0.45).setFill()
-        NSBezierPath(roundedRect: fill, xRadius: 2.5, yRadius: 2.5).fill()
-    }
-
-    override func drawKnob(_ rect: NSRect) {
-        let frame = NSRect(x: rect.midX - 9, y: rect.midY - 9, width: 18, height: 18)
-        ring.withAlphaComponent(isEnabled ? 1 : 0.45).setFill()
-        NSBezierPath(ovalIn: frame).fill()
-        thumb.withAlphaComponent(isEnabled ? 1 : 0.45).setFill()
-        NSBezierPath(ovalIn: frame.insetBy(dx: 3, dy: 3)).fill()
-    }
-}
-
-// The main window draws these three distinct monitor glyphs from the original MainView.xaml geometry.
 private struct DockMonitorGlyph: View {
     enum Role { case brand, device, list(Bool) }
     let role: Role
     init(_ role: Role) { self.role = role }
 
+    @ViewBuilder var body: some View {
+        switch role {
+        case .brand:
+            Image(systemName: "display.2").font(.system(size: 19, weight: .medium))
+                .foregroundStyle(DockStyle.mint).frame(maxWidth: .infinity, maxHeight: .infinity)
+                .lumaGlassSurface(radius: 10).accessibilityHidden(true)
+        case .device:
+            Image(systemName: "display").font(.system(size: 28, weight: .medium))
+                .foregroundStyle(DockStyle.mint).frame(maxWidth: .infinity, maxHeight: .infinity)
+                .lumaGlassSurface(radius: 17).accessibilityHidden(true)
+        case .list(let active):
+            Image(systemName: "display").font(.system(size: 16, weight: .medium))
+                .foregroundColor(active ? DockStyle.mint : DockStyle.secondary)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+@available(macOS 14, *)
+private struct SystemWidgetSettings: View {
+    let openPanels: () -> Void
+    @State private var status = "추가된 위젯 확인 중…"
+
     var body: some View {
-        Canvas { context, size in
-            let unit: CGFloat
-            switch role {
-            case .brand: unit = size.width / 35
-            case .device: unit = size.width / 58
-            case .list: unit = size.width / 29
+        VStack(alignment: .leading, spacing: 16) {
+            Label("macOS 위젯", systemImage: "rectangle.3.group").font(.title2.bold())
+            Text("데스크탑을 보조 클릭하고 ‘위젯 편집’을 선택하세요. LumaDock을 검색해 원하는 크기의 위젯을 추가할 수 있습니다.")
+            Text("추가한 위젯을 보조 클릭하고 ‘위젯 편집’에서 표시할 모니터를 고르세요.")
+                .foregroundStyle(.secondary)
+            HStack {
+                Text(status).font(.callout)
+                Spacer()
+                Button("다시 확인") { Task { await checkInstalled() } }
             }
-            context.scaleBy(x: unit, y: unit)
-            func fill(_ rect: CGRect, _ radius: CGFloat, _ color: Color) {
-                context.fill(Path(roundedRect: rect, cornerRadius: radius), with: .color(color))
+            .padding(14).lumaGlassSurface()
+            Button("플로팅 패널 설정…", action: openPanels)
+        }
+        .lumaGlassButton()
+        .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .tint(DockStyle.mint).lumaWindowBackdrop()
+        .task { await checkInstalled() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await checkInstalled() }
+        }
+    }
+
+    @MainActor private func checkInstalled() async {
+        do {
+            let installed: [WidgetInfo] = try await withCheckedThrowingContinuation { continuation in
+                WidgetCenter.shared.getCurrentConfigurations { result in continuation.resume(with: result) }
             }
-            func stroke(_ rect: CGRect, _ radius: CGFloat, _ color: Color, _ width: CGFloat) {
-                context.stroke(Path(roundedRect: rect, cornerRadius: radius), with: .color(color), lineWidth: width)
-            }
-            switch role {
-            case .brand:
-                fill(CGRect(x: 0, y: 0, width: 35, height: 35), 10, Color(red: 33/255, green: 61/255, blue: 61/255))
-                stroke(CGRect(x: 8.8, y: 8.8, width: 17.4, height: 11.4), 2.2, DockStyle.mint, 1.6)
-                fill(CGRect(x: 16.7, y: 21, width: 1.6, height: 4), 0, DockStyle.mint)
-                fill(CGRect(x: 12.5, y: 25.4, width: 10, height: 1.6), 0, DockStyle.mint)
-            case .device:
-                fill(CGRect(x: 0, y: 0, width: 58, height: 58), 16, Color(red: 25/255, green: 45/255, blue: 52/255))
-                stroke(CGRect(x: 0.5, y: 0.5, width: 57, height: 57), 15.5, DockStyle.border, 1)
-                stroke(CGRect(x: 14, y: 15, width: 30, height: 20), 2.5, DockStyle.mint, 1.5)
-                fill(CGRect(x: 19, y: 20, width: 20, height: 10), 1, Color(red: 45/255, green: 83/255, blue: 85/255))
-                fill(CGRect(x: 28.25, y: 38, width: 1.5, height: 5), 0, DockStyle.mint)
-                fill(CGRect(x: 21.5, y: 44.5, width: 15, height: 1.5), 0, DockStyle.mint)
-            case .list(let active):
-                stroke(CGRect(x: 0.75, y: 0.75, width: 27.5, height: 17.5), 2.5, active ? DockStyle.mint : DockStyle.secondary, 1.5)
-                fill(CGRect(x: 4.5, y: 4.5, width: 20, height: 10), 1, active ? Color(red: 55/255, green: 91/255, blue: 84/255) : DockStyle.border)
-            }
-        }.accessibilityHidden(true)
+            let count = installed.filter { $0.kind == WidgetSnapshotStore.kind }.count
+            status = count == 0 ? "추가된 위젯이 없습니다." : "추가된 위젯 \(count)개"
+        } catch {
+            status = "추가된 위젯을 확인할 수 없습니다."
+        }
     }
 }

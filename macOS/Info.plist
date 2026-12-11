@@ -3,17 +3,31 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>ko</string>
-    <key>CFBundleExecutable</key><string>LumaDock</string>
+    <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIconFile</key><string>LumaDock.icns</string>
-    <key>CFBundleIdentifier</key><string>io.github.scott0318.LumaDock</string>
+    <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
     <key>CFBundleName</key><string>LumaDock</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>VERSION_PLACEHOLDER</string>
-    <key>CFBundleVersion</key><string>VERSION_PLACEHOLDER</string>
-    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
+    <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key><string>io.github.scott0318.LumaDock.monitor</string>
+            <key>CFBundleURLSchemes</key><array><string>lumadock</string></array>
+            <key>CFBundleTypeRole</key><string>Viewer</string>
+        </dict>
+    </array>
+    <key>LumaDockUpdatePublicKey</key><string>$(LUMADOCK_UPDATE_PUBLIC_KEY)</string>
+    <key>LSMinimumSystemVersion</key><string>$(MACOSX_DEPLOYMENT_TARGET)</string>
     <key>LSFileQuarantineEnabled</key><true/>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
     <key>LSMultipleInstancesProhibited</key><true/>
+    <key>SUFeedURL</key><string>$(LUMADOCK_SPARKLE_FEED_URL)</string>
+    <key>SUPublicEDKey</key><string>$(LUMADOCK_UPDATE_PUBLIC_KEY)</string>
+    <key>SUEnableAutomaticChecks</key><false/>
+    <key>SUAllowsAutomaticUpdates</key><false/>
+    <key>SUVerifyUpdateBeforeExtraction</key><true/>
 </dict>
 </plist>

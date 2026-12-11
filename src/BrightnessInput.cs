@@ -5,8 +5,10 @@ using System.Management;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using Forms = System.Windows.Forms;
 
 namespace MonitorControl
 {
@@ -57,6 +59,7 @@ namespace MonitorControl
     {
         private DateTime rawUntil, lastWindows;
         private int lastWindowsSign;
+        internal bool RawKeyHeld { get; set; }
         public int FromRaw(int direction, DateTime now)
         {
             bool continuingRaw = now < rawUntil;
@@ -68,7 +71,7 @@ namespace MonitorControl
         }
         public int FromWindows(int delta, DateTime now)
         {
-            if (delta == 0 || now < rawUntil) return 0;
+            if (delta == 0 || RawKeyHeld || now < rawUntil) return 0;
             lastWindows = now; lastWindowsSign = Math.Sign(delta); return delta;
         }
     }
@@ -87,6 +90,12 @@ namespace MonitorControl
             if (down && (old & 2) == 0) return -1;
             return 0;
         }
+        public int HeldDirection(string reportKey)
+        {
+            int state;
+            if (!previous.TryGetValue(reportKey, out state)) return 0;
+            return state == 1 ? 1 : state == 2 ? -1 : 0;
+        }
         public void RemoveDevice(string prefix)
         { foreach (string key in previous.Keys.Where(x => x.StartsWith(prefix, StringComparison.Ordinal)).ToArray()) previous.Remove(key); }
         public void Clear() { previous.Clear(); }
@@ -94,7 +103,6 @@ namespace MonitorControl
 
     public sealed class BrightnessInput : IDisposable
     {
-        private const int IncreaseId = 0x4C41, DecreaseId = 0x4C42;
         private readonly Window host;
         private readonly Action<int> onDelta;
         private readonly Action<string> status;
@@ -102,18 +110,17 @@ namespace MonitorControl
         private readonly object sync = new object();
         private readonly BrightnessUsageTracker usages = new BrightnessUsageTracker();
         private readonly Dictionary<IntPtr, HidDescriptor> descriptors = new Dictionary<IntPtr, HidDescriptor>();
+        private readonly DispatcherTimer repeatTimer;
+        private string repeatingReport;
         private BrightnessDeltaTracker tracker = new BrightnessDeltaTracker();
         private BrightnessNativeFusion fusion = new BrightnessNativeFusion();
         private ManagementEventWatcher watcher;
         private HwndSource source;
-        private bool enabled, followWindows, useHotkeys, disposed;
+        private bool enabled, followWindows, disposed;
         private int step = 5, generation;
-        private ModifierKeys modifiers = ModifierKeys.Control | ModifierKeys.Alt;
-        private Key increase = Key.Up, decrease = Key.Down;
-        public bool HotkeysAvailable { get; private set; }
         public bool RawInputAvailable { get; private set; }
         public bool WindowsEventsAvailable { get; private set; }
-        // Valid only inside onDelta, null for Raw Input and registered hotkeys.
+        // Valid only inside onDelta, null for Raw Input.
         public string WindowsSourceInstance { get; private set; }
         public int? WindowsSourceBrightness { get; private set; }
         public string SourceKind { get; private set; }
@@ -122,23 +129,26 @@ namespace MonitorControl
         {
             if (window == null) throw new ArgumentNullException("window");
             host = window; onDelta = onDeltaPercent ?? delegate { }; status = report ?? delegate { }; demo = demoMode;
+            repeatTimer = new DispatcherTimer(DispatcherPriority.Input, host.Dispatcher);
+            repeatTimer.Tick += RepeatBrightness;
             host.SourceInitialized += OnSourceInitialized; host.Closed += OnClosed;
+            if (!demo) SystemEvents.SessionSwitch += OnSessionSwitch;
             if (new WindowInteropHelper(host).Handle != IntPtr.Zero) EnsureSource();
         }
 
-        public void Configure(bool isEnabled, bool followNativeWindows, int stepPercent, ModifierKeys shortcutModifiers, Key increaseKey, Key decreaseKey, bool enableHotkeys = true)
+        public void Configure(bool isEnabled, bool followNativeWindows, int stepPercent)
         {
             host.Dispatcher.VerifyAccess();
             if (disposed) return;
-            enabled = isEnabled; followWindows = followNativeWindows; useHotkeys = enableHotkeys;
-            step = Math.Max(1, Math.Min(25, stepPercent)); modifiers = shortcutModifiers; increase = increaseKey; decrease = decreaseKey;
+            enabled = isEnabled; followWindows = followNativeWindows;
+            step = Math.Max(1, Math.Min(25, stepPercent));
             ManagementEventWatcher old;
             int current;
             lock (sync) { current = ++generation; old = watcher; watcher = null; tracker = new BrightnessDeltaTracker(); fusion = new BrightnessNativeFusion(); WindowsEventsAvailable = false; }
             RetireWatcher(old);
-            RemoveRegistrations(); usages.Clear();
+            RemoveRawInput(); usages.Clear();
             if (!enabled || demo) return;
-            EnsureSource(); RegisterInputs();
+            EnsureSource(); RegisterRawInput();
             if (followWindows) StartWindowsWatcher(current);
         }
 
@@ -148,20 +158,7 @@ namespace MonitorControl
         public void ExpectWindowsBrightness(string instance, int brightnessPercent)
         { lock (sync) tracker.Expect(instance, brightnessPercent, DateTime.UtcNow); }
 
-        public static bool ValidShortcut(ModifierKeys shortcutModifiers, Key up, Key down)
-        {
-            ModifierKeys allowed = ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Shift;
-            return shortcutModifiers != ModifierKeys.None && (shortcutModifiers & ~allowed) == 0 && up != down
-                && ValidKey(up) && ValidKey(down);
-        }
-        private static bool ValidKey(Key key)
-        {
-            return key != Key.None && key != Key.System && key != Key.F12 && key != Key.LeftAlt && key != Key.RightAlt
-                && key != Key.LeftCtrl && key != Key.RightCtrl && key != Key.LeftShift && key != Key.RightShift
-                && key != Key.LWin && key != Key.RWin && KeyInterop.VirtualKeyFromKey(key) > 0;
-        }
-
-        private void OnSourceInitialized(object sender, EventArgs e) { if (!disposed && !demo) { EnsureSource(); RegisterInputs(); } }
+        private void OnSourceInitialized(object sender, EventArgs e) { if (!disposed && !demo) { EnsureSource(); RegisterRawInput(); } }
         private void EnsureSource()
         {
             if (source != null || demo) return;
@@ -170,54 +167,30 @@ namespace MonitorControl
             source = HwndSource.FromHwnd(handle); if (source != null) source.AddHook(WindowMessage);
         }
 
-        private void RegisterInputs()
+        private void RegisterRawInput()
         {
-            if (!enabled || source == null || disposed || demo) return;
-            if (useHotkeys)
-            {
-                if (!ValidShortcut(modifiers, increase, decrease)) Report("유효한 밝기 단축키를 선택하세요.");
-                else
-                {
-                    uint flags = (uint)modifiers | 0x4000u;
-                    bool up = RegisterHotKey(source.Handle, IncreaseId, flags, (uint)KeyInterop.VirtualKeyFromKey(increase));
-                    bool down = up && RegisterHotKey(source.Handle, DecreaseId, flags, (uint)KeyInterop.VirtualKeyFromKey(decrease));
-                    HotkeysAvailable = up && down;
-                    if (!HotkeysAvailable)
-                    { UnregisterHotKey(source.Handle, IncreaseId); UnregisterHotKey(source.Handle, DecreaseId); Report("밝기 단축키가 다른 앱에서 사용 중입니다."); }
-                }
-            }
-            if (followWindows)
-            {
-                var device = new RawDevice { UsagePage = 0x0C, Usage = 0x01, Flags = 0x0100 | 0x2000, Target = source.Handle };
-                RawInputAvailable = RegisterRawInputDevices(new[] { device }, 1, (uint)Marshal.SizeOf(typeof(RawDevice)));
-                if (!RawInputAvailable) Report("밝기 키 입력을 등록하지 못했습니다. 단축키를 사용할 수 있습니다.");
-            }
+            if (!enabled || !followWindows || source == null || disposed || demo) return;
+            var device = new RawDevice { UsagePage = 0x0C, Usage = 0x01, Flags = 0x0100 | 0x2000, Target = source.Handle };
+            RawInputAvailable = RegisterRawInputDevices(new[] { device }, 1, (uint)Marshal.SizeOf(typeof(RawDevice)));
+            if (!RawInputAvailable) Report("키보드의 밝기 키를 등록하지 못했습니다. Windows 화면 밝기 변경은 계속 감지합니다.");
         }
 
-        private void RemoveRegistrations()
+        private void RemoveRawInput()
         {
-            if (source != null && !demo)
+            StopRawRepeat();
+            if (source != null && RawInputAvailable)
             {
-                UnregisterHotKey(source.Handle, IncreaseId); UnregisterHotKey(source.Handle, DecreaseId);
-                if (RawInputAvailable)
-                {
-                    var device = new RawDevice { UsagePage = 0x0C, Usage = 0x01, Flags = 1, Target = IntPtr.Zero };
-                    RegisterRawInputDevices(new[] { device }, 1, (uint)Marshal.SizeOf(typeof(RawDevice)));
-                }
+                var device = new RawDevice { UsagePage = 0x0C, Usage = 0x01, Flags = 1, Target = IntPtr.Zero };
+                RegisterRawInputDevices(new[] { device }, 1, (uint)Marshal.SizeOf(typeof(RawDevice)));
             }
-            HotkeysAvailable = RawInputAvailable = false;
+            RawInputAvailable = false;
             foreach (var descriptor in descriptors.Values) descriptor.Dispose(); descriptors.Clear();
         }
 
         private IntPtr WindowMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
             if (disposed || !enabled) return IntPtr.Zero;
-            if (message == 0x0312 && HotkeysAvailable)
-            {
-                int id = wParam.ToInt32();
-                if (id == IncreaseId || id == DecreaseId) { handled = true; Emit(id == IncreaseId ? step : -step, "hotkey", null, null); }
-            }
-            else if (message == 0x00FF && RawInputAvailable)
+            if (message == 0x00FF && RawInputAvailable)
             {
                 try { ReadRawInput(lParam); }
                 catch (ArgumentException) { }
@@ -229,8 +202,11 @@ namespace MonitorControl
             {
                 HidDescriptor descriptor;
                 if (descriptors.TryGetValue(lParam, out descriptor)) { descriptors.Remove(lParam); descriptor.Dispose(); }
-                usages.RemoveDevice(lParam.ToInt64().ToString() + "/");
+                string prefix = lParam.ToInt64() + "/";
+                if (repeatingReport != null && repeatingReport.StartsWith(prefix, StringComparison.Ordinal)) StopRawRepeat();
+                usages.RemoveDevice(prefix);
             }
+            else if (message == 0x0218 && wParam.ToInt64() == 4) CancelHeldInput();
             return IntPtr.Zero;
         }
 
@@ -255,14 +231,60 @@ namespace MonitorControl
                     Marshal.Copy(IntPtr.Add(buffer, checked((int)(headerSize + 8 + index * reportSize))), report, 0, report.Length);
                     ushort[] active = new ushort[128]; uint length = (uint)active.Length;
                     if (HidP_GetUsages(0, 0x0C, 0, active, ref length, descriptor.Data, report, reportSize) != 0x00110000 || length > active.Length) continue;
-                    int direction = usages.Observe(header.Device.ToInt64() + "/" + report[0], active.Take((int)length));
-                    if (direction == 0) continue;
-                    lock (sync) direction = fusion.FromRaw(direction, DateTime.UtcNow);
-                    if (direction != 0) Emit(direction * step, "raw", null, null);
+                    string reportKey = header.Device.ToInt64() + "/" + report[0];
+                    int direction = usages.Observe(reportKey, active.Take((int)length));
+                    if (direction != 0)
+                    {
+                        repeatingReport = reportKey;
+                        repeatTimer.Stop();
+                        repeatTimer.Interval = TimeSpan.FromMilliseconds((Forms.SystemInformation.KeyboardDelay + 1) * 250);
+                        repeatTimer.Start();
+                        EmitRaw(direction);
+                    }
+                    else if (repeatingReport == reportKey && usages.HeldDirection(reportKey) == 0) StopRawRepeat();
                     if (disposed || !enabled || descriptor.Data == IntPtr.Zero) break;
                 }
             }
             finally { Marshal.FreeHGlobal(buffer); }
+        }
+
+        private void RepeatBrightness(object sender, EventArgs e)
+        {
+            int direction = repeatingReport == null ? 0 : usages.HeldDirection(repeatingReport);
+            if (direction == 0) { StopRawRepeat(); return; }
+            // Consumer reports commonly send only the button transition. Keep the
+            // repeated action at the configured Windows keyboard repeat rate.
+            repeatTimer.Interval = TimeSpan.FromSeconds(1.0 / (2.5 + Forms.SystemInformation.KeyboardSpeed * 27.5 / 31));
+            EmitRaw(direction);
+        }
+
+        private void StopRawRepeat()
+        {
+            repeatTimer.Stop();
+            repeatingReport = null;
+            lock (sync) fusion.RawKeyHeld = false;
+        }
+
+        private void CancelHeldInput()
+        {
+            StopRawRepeat();
+            usages.Clear();
+        }
+
+        private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+        {
+            if (e.Reason == SessionSwitchReason.SessionLock || e.Reason == SessionSwitchReason.ConsoleDisconnect ||
+                e.Reason == SessionSwitchReason.RemoteDisconnect) Dispatch(CancelHeldInput);
+        }
+
+        private void EmitRaw(int direction)
+        {
+            lock (sync)
+            {
+                fusion.RawKeyHeld = true;
+                direction = fusion.FromRaw(direction, DateTime.UtcNow);
+            }
+            if (direction != 0) Emit(direction * step, "raw", null, null);
         }
 
         private HidDescriptor Descriptor(IntPtr handle)
@@ -303,9 +325,10 @@ namespace MonitorControl
                             {
                                 if (disposed || !enabled || !followWindows || generation != currentGeneration) return;
                                 delta = tracker.Observe(instance, value, DateTime.UtcNow);
+                                if (delta == 0) return;
                                 delta = fusion.FromWindows(delta, DateTime.UtcNow);
                             }
-                            if (delta != 0) Dispatch(delegate { if (generation == currentGeneration && enabled && followWindows) Emit(delta, "windows", instance, value); });
+                            Dispatch(delegate { if (generation == currentGeneration && enabled && followWindows) Emit(delta, "windows", instance, value); });
                         }
                         catch (ManagementException) { }
                         catch (InvalidCastException) { }
@@ -331,7 +354,7 @@ namespace MonitorControl
 
         private void Emit(int delta, string kind, string instance, int? brightness)
         {
-            if (disposed || !enabled || delta == 0) return;
+            if (disposed || !enabled || (delta == 0 && kind != "windows")) return;
             SourceKind = kind; WindowsSourceInstance = instance; WindowsSourceBrightness = brightness;
             try { onDelta(delta); }
             catch (Exception ex) { Report("밝기 조절 실패 · " + ex.Message); }
@@ -356,7 +379,8 @@ namespace MonitorControl
             ManagementEventWatcher old;
             lock (sync) { disposed = true; generation++; old = watcher; watcher = null; WindowsEventsAvailable = false; }
             host.SourceInitialized -= OnSourceInitialized; host.Closed -= OnClosed;
-            RemoveRegistrations();
+            if (!demo) SystemEvents.SessionSwitch -= OnSessionSwitch;
+            RemoveRawInput();
             if (source != null) { source.RemoveHook(WindowMessage); source = null; }
             RetireWatcher(old);
         }
@@ -374,8 +398,6 @@ namespace MonitorControl
             [MarshalAs(UnmanagedType.ByValArray, SizeConst = 17)] public ushort[] Reserved;
             public ushort NumberLinkCollectionNodes, NumberInputButtonCaps, NumberInputValueCaps, NumberInputDataIndices, NumberOutputButtonCaps, NumberOutputValueCaps, NumberOutputDataIndices, NumberFeatureButtonCaps, NumberFeatureValueCaps, NumberFeatureDataIndices;
         }
-        [DllImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint key);
-        [DllImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool UnregisterHotKey(IntPtr hwnd, int id);
         [DllImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool RegisterRawInputDevices(RawDevice[] devices, uint count, uint size);
         [DllImport("user32.dll", SetLastError = true)] private static extern uint GetRawInputData(IntPtr raw, uint command, IntPtr data, ref uint size, uint headerSize);
         [DllImport("user32.dll", EntryPoint = "GetRawInputDeviceInfoW", SetLastError = true)] private static extern uint GetRawInputDeviceInfo(IntPtr device, uint command, IntPtr data, ref uint size);

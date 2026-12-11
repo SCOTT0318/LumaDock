@@ -523,11 +523,18 @@ namespace MonitorControl
                 // need no hardware settling delay.
                 if (feature.Definition.Code == 0x60) { feature.Current = value; return value; }
                 bool brightness = feature.Definition.Code == 0x10;
+                bool quickBrightness = brightness && !device.IsHdmi && !device.Demo;
                 uint actual = feature.Current;
                 bool confirmed = false;
-                for (int attempt = 0; attempt < (brightness || device.SafeDdc ? 1 : 3); attempt++)
+                int readAttempts = quickBrightness ? 2 : brightness || device.SafeDdc ? 1 : 3;
+                int firstDelay = brightness ? (quickBrightness ? 50 : 200) : 100;
+                for (int attempt = 0; attempt < readAttempts; attempt++)
                 {
-                    if (!device.Demo) await Task.Delay(brightness ? 200 : 100).ConfigureAwait(false);
+                    // Fast panels usually have the new brightness before a full
+                    // hardware settling interval. Keep that interval for HDMI and
+                    // allow other panels their original settling time if needed.
+                    int settling = quickBrightness && attempt > 0 ? 150 : firstDelay;
+                    if (!device.Demo) await Task.Delay(settling).ConfigureAwait(false);
                     uint read;
                     if (transport.TryRead(device, feature, out read))
                     {

@@ -29,13 +29,14 @@ namespace MonitorControl
         internal BrightnessFlyout(MonitorService monitorService, ResourceDictionary styles, Action<string> report, Func<Task> refresh, Action open, Action settings)
         {
             service = monitorService; status = report; rescan = refresh;
-            allTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(320) };
+            allTimer = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(35) };
             allTimer.Tick += delegate { allTimer.Stop(); ApplyAllBrightness(); };
             Title = "LumaDock 밝기"; Width = 390; SizeToContent = SizeToContent.Height; MaxHeight = Math.Max(300, SystemParameters.WorkArea.Height - 30);
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true;
-            Background = MainWindow.Brush("#111E29"); Foreground = MainWindow.Brush("#EDF6FA"); Icon = AppIdentity.WindowIcon();
+            Background = GlassTheme.Canvas; Foreground = MainWindow.Brush("#EDF6FA"); Icon = AppIdentity.WindowIcon();
+            GlassTheme.Attach(this);
             Resources.MergedDictionaries.Add(styles);
-            var frame = new Border { Background = Background, Padding = new Thickness(18), BorderThickness = new Thickness(1), BorderBrush = MainWindow.Brush("#36525E") }; Content = frame;
+            var frame = new Border { Background = Background, Padding = new Thickness(18), BorderThickness = new Thickness(1), BorderBrush = GlassTheme.Edge }; Content = frame;
             var body = new Grid(); frame.Child = body;
             body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); body.RowDefinitions.Add(new RowDefinition()); body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var header = new DockPanel { Margin = new Thickness(3, 0, 0, 16) };
@@ -70,7 +71,7 @@ namespace MonitorControl
 
         private void BuildAllBrightness()
         {
-            var card = new Border { Background = MainWindow.Brush("#203630"), BorderBrush = MainWindow.Brush("#4D8E7F"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(11), Padding = new Thickness(14), Margin = new Thickness(0, 0, 0, 18) };
+            var card = new Border { Background = GlassTheme.Selected, BorderBrush = GlassTheme.Edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(11), Padding = new Thickness(14), Margin = new Thickness(0, 0, 0, 18) };
             var body = new StackPanel(); card.Child = body; list.Children.Add(card);
             var heading = new DockPanel(); body.Children.Add(heading);
             allValue = MainWindow.Text("", 15, "#8CE8D3"); DockPanel.SetDock(allValue, Dock.Right); heading.Children.Add(allValue);
@@ -84,7 +85,7 @@ namespace MonitorControl
                 pendingAll = (int)Math.Round(allSlider.Value);
                 allValue.Text = pendingAll.Value + "%";
                 foreach (var row in rows) row.CancelPending();
-                if (!applyingAll) { allTimer.Stop(); allTimer.Start(); }
+                if (!applyingAll && !allTimer.IsEnabled) allTimer.Start();
             };
             RefreshAllBrightness();
         }
@@ -130,13 +131,13 @@ namespace MonitorControl
             Show(); UpdateLayout();
             var cursor = Forms.Control.MousePosition;
             var area = Forms.Screen.FromPoint(cursor).WorkingArea;
-            var handle = new WindowInteropHelper(this).Handle; NativeRect rect;
-            if (GetWindowRect(handle, out rect))
+            var handle = new WindowInteropHelper(this).Handle; NativeMethods.Rect rect;
+            if (NativeMethods.GetWindowRect(handle, out rect))
             {
                 int width = rect.Right - rect.Left, height = rect.Bottom - rect.Top;
                 int x = Math.Max(area.Left, Math.Min(cursor.X - width / 2, area.Right - width - 8));
                 int y = Math.Max(area.Top + 8, area.Bottom - height - 8);
-                SetWindowPos(handle, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004);
+                NativeMethods.SetWindowPos(handle, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004);
             }
             Activate();
         }
@@ -144,9 +145,93 @@ namespace MonitorControl
         internal void Suspend() { CancelAllPending(); foreach (var row in rows) row.Stop(); }
         internal void HidePopup() { allTimer.Stop(); ApplyAllBrightness(); foreach (var row in rows) row.Stop(true); Hide(); }
         internal void Shutdown() { Suspend(); Close(); }
-        [StructLayout(LayoutKind.Sequential)] private struct NativeRect { public int Left, Top, Right, Bottom; }
-        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out NativeRect rect);
-        [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+    }
+
+    internal sealed class BrightnessFeedback : Window
+    {
+        private readonly MonitorDevice monitor;
+        private readonly TextBlock value;
+        private readonly ProgressBar level;
+        private readonly DispatcherTimer dismissTimer;
+
+        internal BrightnessFeedback(MonitorDevice device)
+        {
+            monitor = device;
+            Title = "LumaDock 밝기";
+            Width = 254;
+            Height = 79;
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            AllowsTransparency = true;
+            Background = Brushes.Transparent;
+            ShowInTaskbar = false;
+            ShowActivated = false;
+            Topmost = true;
+            Focusable = false;
+            IsHitTestVisible = false;
+
+            var content = new StackPanel();
+            var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+            value = MainWindow.Text("", 14, "#8CE8D3");
+            DockPanel.SetDock(value, Dock.Right);
+            heading.Children.Add(value);
+            var label = MainWindow.Text("밝기", 14, "#EDF6FA");
+            label.FontWeight = FontWeights.SemiBold;
+            heading.Children.Add(label);
+            content.Children.Add(heading);
+            level = new ProgressBar { Maximum = 100, Height = 5, Background = GlassTheme.Edge, Foreground = GlassTheme.Accent };
+            AutomationProperties.SetName(level, "현재 밝기");
+            content.Children.Add(level);
+            Content = new Border
+            {
+                Background = GlassTheme.Canvas, BorderBrush = GlassTheme.Edge, BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 14, 16, 14), Child = content
+            };
+            SourceInitialized += delegate {
+                const int extendedStyle = -20, transparent = 0x20, noActivate = 0x08000000;
+                var handle = new WindowInteropHelper(this).Handle;
+                SetWindowLong(handle, extendedStyle, GetWindowLong(handle, extendedStyle) | transparent | noActivate);
+            };
+            dismissTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1400) };
+            dismissTimer.Tick += delegate { dismissTimer.Stop(); Hide(); };
+            Closed += delegate { dismissTimer.Stop(); };
+        }
+
+        internal void Present(int percent, bool failed)
+        {
+            UpdateValue(percent, failed);
+            if (!IsVisible)
+            {
+                Show();
+                UpdateLayout();
+                var center = new System.Drawing.Point(monitor.Left + monitor.Width / 2, monitor.Top + monitor.Height / 2);
+                var area = Forms.Screen.FromPoint(center).WorkingArea;
+                var handle = new WindowInteropHelper(this).Handle;
+                // Moving to a monitor with a different DPI can change the HWND size.
+                Position(handle, area);
+                Position(handle, area);
+            }
+            dismissTimer.Stop();
+            dismissTimer.Start();
+        }
+
+        internal void UpdateValue(int percent, bool failed)
+        {
+            value.Text = failed ? "적용 실패" : percent + "%";
+            level.Value = percent;
+        }
+
+        private static void Position(IntPtr handle, System.Drawing.Rectangle area)
+        {
+            NativeMethods.Rect rect;
+            if (!NativeMethods.GetWindowRect(handle, out rect)) return;
+            int width = rect.Right - rect.Left, height = rect.Bottom - rect.Top;
+            NativeMethods.SetWindowPos(handle, IntPtr.Zero, area.Left + (area.Width - width) / 2,
+                Math.Max(area.Top, area.Bottom - height - 48), 0, 0, 0x0001 | 0x0004 | 0x0010);
+        }
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(IntPtr hwnd, int index);
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] private static extern int SetWindowLong(IntPtr hwnd, int index, int style);
     }
 
     internal sealed class MonitorIdentifier : Window
@@ -154,23 +239,23 @@ namespace MonitorControl
         internal MonitorIdentifier(MonitorDevice monitor, int number)
         {
             Width = 280; Height = 160; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true;
-            Background = MainWindow.Brush("#142A31");
+            Background = GlassTheme.Canvas;
+            GlassTheme.Attach(this);
             var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(20) };
             var id = MainWindow.Text(number.ToString(), 60, "#8CE8D3"); id.HorizontalAlignment = HorizontalAlignment.Center; panel.Children.Add(id);
             var name = MainWindow.Text(monitor.Name, 14, "#F0F8FA"); name.HorizontalAlignment = HorizontalAlignment.Center; name.TextTrimming = TextTrimming.CharacterEllipsis; panel.Children.Add(name);
-            Content = new Border { BorderBrush = MainWindow.Brush("#6BC8B1"), BorderThickness = new Thickness(2), Child = panel };
+            Content = new Border { Background = GlassTheme.Canvas, BorderBrush = GlassTheme.Edge, BorderThickness = new Thickness(2), Child = panel };
             Loaded += delegate {
                 var handle = new WindowInteropHelper(this).Handle;
                 var screen = Forms.Screen.AllScreens.FirstOrDefault(x => x.DeviceName.Replace(@"\\.\", "") == monitor.Display);
                 if (screen != null)
                 {
                     var bounds = screen.Bounds;
-                    SetWindowPos(handle, IntPtr.Zero, bounds.Left + (bounds.Width - 280) / 2, bounds.Top + (bounds.Height - 160) / 2, 0, 0, 0x0001 | 0x0004 | 0x0010);
+                    NativeMethods.SetWindowPos(handle, IntPtr.Zero, bounds.Left + (bounds.Width - 280) / 2, bounds.Top + (bounds.Height - 160) / 2, 0, 0, 0x0001 | 0x0004 | 0x0010);
                 }
                 var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
                 timer.Tick += delegate { timer.Stop(); Close(); }; timer.Start();
             };
         }
-        [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
     }
 }

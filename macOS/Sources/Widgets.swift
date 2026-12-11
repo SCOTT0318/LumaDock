@@ -27,24 +27,6 @@ private struct WidgetPlacement: Codable, Identifiable, Equatable {
     var top: Double?
 }
 
-private extension Color {
-    init(widgetRGB rgb: Int) {
-        self.init(.sRGB, red: Double(rgb >> 16 & 0xff) / 255, green: Double(rgb >> 8 & 0xff) / 255,
-                  blue: Double(rgb & 0xff) / 255)
-    }
-}
-
-private enum WidgetColor {
-    static let canvas = Color(widgetRGB: 0x0E171F)
-    static let surface = Color(widgetRGB: 0x121F29)
-    static let card = Color(widgetRGB: 0x182833)
-    static let line = Color(widgetRGB: 0x314754)
-    static let mint = Color(widgetRGB: 0x8CE8D3)
-    static let muted = Color(widgetRGB: 0x93AABA)
-    static let darkText = Color(widgetRGB: 0x142D38)
-    static let lightAccent = Color(widgetRGB: 0x197E6E)
-}
-
 @MainActor
 final class WidgetManager: ObservableObject {
     fileprivate let controller: DisplayController
@@ -123,8 +105,8 @@ final class WidgetManager: ObservableObject {
         if settings?.isVisible != true && settings?.isMiniaturized != true {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 644, height: 720),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-            window.title = "위젯 · LumaDock"
-            window.appearance = NSAppearance(named: .darkAqua)
+            window.title = "플로팅 패널 · LumaDock"
+            LumaGlass.configure(window)
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: WidgetSettingsView(manager: self, controller: controller))
             window.minSize = NSSize(width: 500, height: 460)
@@ -218,7 +200,7 @@ final class WidgetManager: ObservableObject {
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
             panels[item.id] = panel
         }
-        panel.title = "LumaDock 위젯 · " + name(item.id)
+        panel.title = "LumaDock 패널 · " + name(item.id)
         panel.level = item.pinned ? .floating : .normal
         panel.appearance = NSAppearance(named: item.light ? .aqua : .darkAqua)
         let view = DesktopWidgetView(manager: self, controller: controller, item: item)
@@ -301,22 +283,22 @@ private struct DesktopWidgetView: View {
         let rows = widgetControls.compactMap { kind in
             item.controls.contains(kind) ? monitor?.features.first(where: { $0.kind == kind }) : nil
         }
-        let accent = item.light ? WidgetColor.lightAccent : WidgetColor.mint
-        let muted = item.light ? WidgetColor.darkText.opacity(0.78) : WidgetColor.muted
+        let accent = LumaGlass.accent
+        let muted = Color.primary.opacity(0.76)
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 4) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(manager.name(item.id)).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                     Text(monitor.map { DisplayLayout.subtitle($0, in: controller.monitors) } ?? "연결 대기")
-                        .font(.system(size: 10)).foregroundStyle(muted)
+                        .font(.caption2).foregroundStyle(muted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(DragHeader(locked: item.locked) { manager.finishDrag(item.id, panel: $0) })
                 widgetButton(item.pinned ? "pin.fill" : "pin", "항상 위에 표시", color: item.pinned ? accent : muted) {
                     manager.change(item.id, flag: \.pinned, value: !item.pinned)
                 }
-                widgetButton("ellipsis", "위젯 설정", color: muted) { manager.showSettings(for: item.id) }
-                widgetButton("xmark", "위젯 제거", color: muted) { manager.remove(item.id) }
+                widgetButton("ellipsis", "패널 설정", color: muted) { manager.showSettings(for: item.id) }
+                widgetButton("xmark", "패널 제거", color: muted) { manager.remove(item.id) }
             }
             ForEach(rows, id: \.kind) { feature in
                 VStack(spacing: 7) {
@@ -325,14 +307,14 @@ private struct DesktopWidgetView: View {
                         Spacer()
                         Text("\(feature.current)%").font(.system(size: 24, weight: .light)).monospacedDigit().foregroundStyle(accent)
                     }
-                    LumaSlider(feature.kind.widgetLabel, value: Binding(get: { feature.current }, set: {
-                        controller.set(feature.kind, value: $0, on: item.id)
-                    })).frame(height: 26).disabled(controller.isScanning)
+                    Slider(value: Binding(get: { Double(feature.current) }, set: {
+                        controller.set(feature.kind, value: Int($0.rounded()), on: item.id)
+                    }), in: 0...100) { Text(feature.kind.widgetLabel) }
+                    .labelsHidden().accessibilityValue("\(feature.current)%")
+                    .controlSize(.regular).frame(height: 24).disabled(controller.isScanning)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 17)
-                .background(item.light ? Color(widgetRGB: 0xE7F0F2) : Color(widgetRGB: 0x18232E),
-                            in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(widgetRGB: item.light ? 0xCCDEE2 : 0x2D3D49)))
+                .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 12))
             }
             if rows.isEmpty {
                 Text(monitor.map { $0.status.isEmpty ? "지원하는 조절 항목이 없습니다." : $0.status } ?? "모니터 연결을 확인하세요.")
@@ -341,11 +323,10 @@ private struct DesktopWidgetView: View {
             if item.locked { Label("위치 잠김", systemImage: "lock.fill").font(.caption2).foregroundStyle(muted) }
         }
         .padding(16).frame(width: 348).fixedSize(horizontal: true, vertical: true)
-        .foregroundStyle(item.light ? WidgetColor.darkText : Color.white)
+        .foregroundStyle(.primary)
         .tint(accent)
-        .background(item.light ? Color(widgetRGB: 0xF2F7F8) : Color(widgetRGB: 0x111E29),
-                    in: RoundedRectangle(cornerRadius: 17))
-        .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(Color(widgetRGB: item.light ? 0xD1DEE4 : 0x34505B)))
+        .lumaGlassSurface(radius: 22)
+        .environment(\.controlActiveState, .active)
         .environment(\.colorScheme, item.light ? .light : .dark)
     }
 
@@ -373,7 +354,7 @@ private struct WidgetMonitorPicker: NSViewRepresentable {
         picker.isBordered = false
         picker.setContentHuggingPriority(.defaultLow, for: .horizontal)
         picker.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        picker.setAccessibilityLabel("위젯 대상 모니터")
+        picker.setAccessibilityLabel("패널 대상 모니터")
         picker.target = context.coordinator
         picker.action = #selector(Coordinator.changed(_:))
         return picker
@@ -412,26 +393,25 @@ private struct WidgetSettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("위젯").font(.system(size: 24, weight: .semibold))
+                Text("플로팅 패널").font(.system(size: 24, weight: .semibold))
                 Spacer()
-                Image(systemName: "square.grid.2x2.fill").font(.system(size: 24)).foregroundStyle(WidgetColor.mint)
+                Image(systemName: "square.grid.2x2.fill").font(.system(size: 24)).foregroundStyle(LumaGlass.accent)
                     .accessibilityHidden(true)
             }
-            .padding(.horizontal, 26).padding(.vertical, 18).background(WidgetColor.surface)
+            .padding(.horizontal, 26).padding(.vertical, 18)
             Divider()
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 19) {
-                        Text(saved == nil ? "새 위젯" : "위젯 설정").font(.headline).id("form")
+                        Text(saved == nil ? "새 패널" : "패널 설정").font(.headline).id("form")
                         VStack(alignment: .leading, spacing: 7) {
                             caption("모니터")
                             if manager.availableIDs.isEmpty {
-                                Text(controller.isScanning ? "모니터 검색 중…" : "연결된 모니터가 없습니다.").foregroundStyle(WidgetColor.muted)
+                                Text(controller.isScanning ? "모니터 검색 중…" : "연결된 모니터가 없습니다.").foregroundStyle(.secondary)
                             } else {
                                 WidgetMonitorPicker(ids: manager.availableIDs, selection: $manager.selectedID, label: optionLabel)
                                     .padding(.horizontal, 8).frame(maxWidth: .infinity).frame(height: 35)
-                                    .background(WidgetColor.card, in: RoundedRectangle(cornerRadius: 6))
-                                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(WidgetColor.line).allowsHitTesting(false))
+                                    .lumaGlassSurface(interactive: true, radius: 11)
                             }
                         }
                         VStack(alignment: .leading, spacing: 8) {
@@ -442,7 +422,7 @@ private struct WidgetSettingsView: View {
                                         if checked { form.draft.controls.insert(kind) } else { form.draft.controls.remove(kind) }
                                     }))
                                     .disabled(!supported.contains(kind)).padding(11).frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(WidgetColor.card, in: RoundedRectangle(cornerRadius: 8))
+                                    .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
                                 }
                             }
                             if manager.monitor(manager.selectedID) == nil, saved != nil { caption("연결 대기") }
@@ -452,7 +432,7 @@ private struct WidgetSettingsView: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 caption("테마")
                                 Picker("테마", selection: $form.draft.light) { Text("다크").tag(false); Text("라이트").tag(true) }
-                                    .pickerStyle(.segmented).labelsHidden().accessibilityLabel("위젯 테마")
+                                    .pickerStyle(.segmented).labelsHidden().accessibilityLabel("패널 테마")
                             }
                             VStack(alignment: .leading, spacing: 8) {
                                 caption("옵션")
@@ -463,14 +443,14 @@ private struct WidgetSettingsView: View {
                         Divider()
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
-                                Text("배치한 위젯").font(.headline)
+                                Text("배치한 패널").font(.headline)
                                 Spacer()
-                                Text("\(manager.placements.count)개").font(.caption).foregroundStyle(WidgetColor.mint)
+                                Text("\(manager.placements.count)개").font(.caption).foregroundStyle(LumaGlass.accent)
                             }
                             if manager.placements.isEmpty {
-                                Text("배치한 위젯이 없습니다.").font(.callout).foregroundStyle(WidgetColor.muted)
+                                Text("배치한 패널이 없습니다.").font(.callout).foregroundStyle(.secondary)
                                     .frame(maxWidth: .infinity, alignment: .leading).padding(14)
-                                    .background(WidgetColor.card, in: RoundedRectangle(cornerRadius: 9))
+                                    .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 11))
                             }
                             ForEach(manager.placements) { item in
                                 row(item) { manager.selectedID = item.id; proxy.scrollTo("form", anchor: .top) }
@@ -483,21 +463,21 @@ private struct WidgetSettingsView: View {
             }
             Divider()
             HStack(spacing: 8) {
-                Text(form.message).font(.caption).foregroundStyle(WidgetColor.muted)
+                Text(form.message).font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                if saved != nil { Button("되돌리기") { load() } }
-                Button(saved == nil ? "위젯 추가" : "변경 저장") {
+                if saved != nil { Button("되돌리기") { load() }.lumaGlassButton() }
+                Button(saved == nil ? "패널 추가" : "변경 저장") {
                     let adding = saved == nil
                     if saved == nil { form.draft.controls.formIntersection(supported) }
                     manager.save(form.draft)
                     load()
-                    form.message = adding ? "위젯 추가됨" : "저장됨"
-                }.buttonStyle(.borderedProminent).disabled(!canSave)
+                    form.message = adding ? "패널 추가됨" : "저장됨"
+                }.lumaGlassButton(prominent: true).disabled(!canSave)
             }
-            .padding(.horizontal, 26).padding(.vertical, 15).background(WidgetColor.surface)
+            .padding(.horizontal, 26).padding(.vertical, 15)
         }
-        .toggleStyle(.checkbox).tint(WidgetColor.mint).background(WidgetColor.canvas)
-        .environment(\.colorScheme, .dark)
+        .toggleStyle(.checkbox).tint(LumaGlass.accent)
+        .lumaWindowBackdrop()
         .onAppear { load() }
         .onChange(of: manager.selectedID) { _ in load() }
         .onChange(of: saved?.id) { _ in load() }
@@ -522,7 +502,7 @@ private struct WidgetSettingsView: View {
         form.message = ""
     }
 
-    private func caption(_ text: String) -> some View { Text(text).font(.caption).foregroundStyle(WidgetColor.muted) }
+    private func caption(_ text: String) -> some View { Text(text).font(.caption).foregroundStyle(.secondary) }
 
     private func row(_ item: WidgetPlacement, edit: @escaping () -> Void) -> some View {
         let selected = manager.selectedID == item.id
@@ -535,9 +515,9 @@ private struct WidgetSettingsView: View {
                     caption(detail)
                 }
                 Spacer()
-                Button("설정", action: edit)
-                Button("보기") { manager.reveal(item.id) }
-                Button("삭제") { manager.remove(item.id); form.message = "위젯 삭제됨" }
+                Button("설정", action: edit).lumaGlassButton()
+                Button("보기") { manager.reveal(item.id) }.lumaGlassButton()
+                Button("삭제", role: .destructive) { manager.remove(item.id); form.message = "패널 삭제됨" }.lumaGlassButton()
             }
             HStack(spacing: 18) {
                 Toggle("위치 잠금", isOn: quick(item, \.locked))
@@ -545,8 +525,10 @@ private struct WidgetSettingsView: View {
             }.font(.caption)
         }
         .padding(13).controlSize(.small)
-        .background(selected ? Color(widgetRGB: 0x19352F) : WidgetColor.card, in: RoundedRectangle(cornerRadius: 9))
-        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(selected ? WidgetColor.mint.opacity(0.52) : WidgetColor.line))
+        .background(selected ? LumaGlass.accent.opacity(0.11) : Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 12))
+        .overlay {
+            if selected { RoundedRectangle(cornerRadius: 12).strokeBorder(LumaGlass.accent.opacity(0.58)).allowsHitTesting(false) }
+        }
     }
 
     private func quick(_ item: WidgetPlacement, _ flag: WritableKeyPath<WidgetPlacement, Bool>) -> Binding<Bool> {

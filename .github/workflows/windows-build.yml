@@ -1,5 +1,10 @@
 name: Windows build
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_version:
+        type: string
 permissions:
   contents: read
 jobs:
@@ -16,10 +21,13 @@ jobs:
       - name: Build and test the app
         run: .\build.ps1 -Test
       - name: Build and test the installer
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
           .\installer\BootstrapCompiler.ps1
-          .\build-installer.ps1 -Test
+          .\build-installer.ps1 -Test -ExpectedVersion $env:RELEASE_VERSION
       - name: Render demo screens
+        if: inputs.release_version == ''
         run: |
           $app = Start-Process .\bin\LumaDock.exe -ArgumentList '--render-demo artifacts\preview' -PassThru -Wait
           if ($app.ExitCode -ne 0) { throw "Demo rendering failed." }
@@ -28,7 +36,10 @@ jobs:
           name: LumaDock-Windows
           path: |
             artifacts/LumaDock-*.exe
+            artifacts/SHA256SUMS.txt
             artifacts/preview/*.png
             artifacts/*tests.txt
+            artifacts/installer-tests/results.txt
           if-no-files-found: error
-          retention-days: 5
+          overwrite: true
+          retention-days: 14

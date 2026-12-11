@@ -14,7 +14,6 @@ namespace MonitorControl
         public bool RestoreWidgets = true;
         public List<MonitorPreference> Monitors = new List<MonitorPreference>();
         public BrightnessPreferences Brightness = new BrightnessPreferences();
-        public bool CheckUpdatesOnStartup = true;
         public bool StartWithWindows = true;
         public bool StartInTray = true;
         public bool HdmiSafeMode = true;
@@ -28,9 +27,8 @@ namespace MonitorControl
 
     public sealed class BrightnessPreferences
     {
-        public bool Enabled;
+        public bool Enabled = true;
         public bool FollowWindows = true;
-        public bool UseHotkeys = true;
         public string Mode = "all";
         public List<string> SelectedMonitorIds = new List<string>();
         public int StepPercent = 5;
@@ -160,7 +158,7 @@ namespace MonitorControl
 
         private static WidgetSettings Sanitize(WidgetSettings source)
         {
-            var result = new WidgetSettings { RestoreWidgets = source.RestoreWidgets, CheckUpdatesOnStartup = source.CheckUpdatesOnStartup,
+            var result = new WidgetSettings { RestoreWidgets = source.RestoreWidgets,
                 StartWithWindows = source.StartWithWindows, StartInTray = source.StartInTray, HdmiSafeMode = source.HdmiSafeMode };
             var knownMonitors = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var monitor in (source.Monitors ?? new List<MonitorPreference>()).Where(x => x != null))
@@ -172,7 +170,7 @@ namespace MonitorControl
             }
             var input = source.Brightness ?? new BrightnessPreferences();
             result.Brightness = new BrightnessPreferences {
-                Enabled = input.Enabled, FollowWindows = input.FollowWindows, UseHotkeys = input.UseHotkeys,
+                Enabled = input.Enabled, FollowWindows = input.FollowWindows,
                 Mode = input.Mode == "cursor" || input.Mode == "selected" ? input.Mode : "all",
                 StepPercent = Math.Max(1, Math.Min(20, input.StepPercent)),
                 SelectedMonitorIds = (input.SelectedMonitorIds ?? new List<string>()).Select(x => Bounded(x, 512)).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(32).ToList()
