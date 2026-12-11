@@ -3,7 +3,7 @@ import SwiftUI
 import WidgetKit
 
 @MainActor
-final class MainInterface: NSObject {
+final class MainInterface: NSObject, NSPopoverDelegate {
     private let controller: DisplayController
     private let preferences: AppPreferences
     private let showWidgets: (String?) -> Void
@@ -13,6 +13,7 @@ final class MainInterface: NSObject {
     private let selection = MonitorSelection()
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let popover = NSPopover()
+    private var popoverDismissalMonitors: [Any] = []
     private var mainWindow: NSWindow?
     private var settingsWindow: NSWindow?
     private var systemWidgetWindow: NSWindow?
@@ -41,6 +42,7 @@ final class MainInterface: NSObject {
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         popover.behavior = .transient
+        popover.delegate = self
         if NSApp.mainMenu == nil { installAppMenu() }
     }
 
@@ -150,6 +152,35 @@ final class MainInterface: NSObject {
         popover.contentViewController = NSHostingController(rootView: view)
         popover.contentSize = NSSize(width: 390, height: height)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
+        monitorPopoverDismissal()
+    }
+
+    private func monitorPopoverDismissal() {
+        guard popover.isShown, popoverDismissalMonitors.isEmpty else { return }
+        // A menu bar app can show the popover while another app remains active.
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        let local = NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self] event in
+            guard let self, self.popover.isShown else { return event }
+            if let window = event.window, window === self.popover.contentViewController?.view.window {
+                return event
+            }
+            if let button = self.statusItem.button, let window = event.window, window === button.window,
+               button.bounds.contains(button.convert(event.locationInWindow, from: nil)) {
+                return event
+            }
+            self.popover.performClose(nil)
+            return event
+        }
+        let global = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in
+            self?.popover.performClose(nil)
+        }
+        popoverDismissalMonitors = [local, global].compactMap { $0 }
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        for monitor in popoverDismissalMonitors { NSEvent.removeMonitor(monitor) }
+        popoverDismissalMonitors.removeAll()
     }
 
     func openWidgetMonitor(_ id: String?) {

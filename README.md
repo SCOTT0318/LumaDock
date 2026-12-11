@@ -1,16 +1,16 @@
 # LumaDock
 
-[**macOS 설치 파일 다운로드 · 1.1.5**](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.5/LumaDock-1.1.5-macOS-universal.dmg) · [**Windows 설치 파일 다운로드 · 1.1.5**](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.5/LumaDock-1.1.5.exe)
+[**macOS 설치 파일 다운로드 · 1.1.6**](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.6/LumaDock-1.1.6-macOS-universal.dmg) · [**Windows 설치 파일 다운로드 · 1.1.6**](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.6/LumaDock-1.1.6.exe)
 
-[최신 릴리스](https://github.com/SCOTT0318/LumaDock/releases/latest) · [Mac SHA-256](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.5/SHA256SUMS-macOS.txt) · [Windows SHA-256](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.5/SHA256SUMS.txt)
+[최신 릴리스](https://github.com/SCOTT0318/LumaDock/releases/latest) · [Mac SHA-256](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.6/SHA256SUMS-macOS.txt) · [Windows SHA-256](https://github.com/SCOTT0318/LumaDock/releases/download/v1.1.6/SHA256SUMS.txt)
 
 Mac과 Windows에서 모니터 밝기·명암을 제어하는 메뉴 막대·트레이 앱과 바탕화면 위젯.
 
-현재 버전: **1.1.5**
+현재 버전: **1.1.6**
 
 ## Mac 설치와 사용
 
-macOS 13 Ventura 이상에서 Apple Silicon·Intel 공용 DMG를 열고 **LumaDock**을 **Applications** 폴더로 드래그합니다. 1.1.2 이하 버전을 쓰고 있다면 최신 버전을 한 번 직접 설치하세요. 처음 실행할 때 차단되면 [설치 안내](docs/releases/v1.1.5.md)를 확인하세요.
+macOS 13 Ventura 이상에서 Apple Silicon·Intel 공용 DMG를 열고 **LumaDock**을 **Applications** 폴더로 드래그합니다. 1.1.2 이하 버전을 쓰고 있다면 최신 버전을 한 번 직접 설치하세요. 처음 실행할 때 차단되면 [설치 안내](docs/releases/v1.1.6.md)를 확인하세요.
 
 메뉴 막대 아이콘을 클릭하면 전체·개별 밝기 팝업이 열립니다. 보조 클릭으로 본창과 설정을 열 수 있습니다. 모니터별 이름·식별, 로그인 시 실행, 위젯과 업데이트 확인을 지원합니다. 외장 모니터의 DDC/CI를 켜세요. macOS에서 조회할 수 있는 제어 항목만 표시합니다. HDMI 드라이버 신호 복구는 Windows용 기능입니다.
 
@@ -30,7 +30,7 @@ bash macOS/build.sh
 
 ## Windows 설치
 
-[1.1.5 릴리스](https://github.com/SCOTT0318/LumaDock/releases/tag/v1.1.5)에서 `LumaDock-1.1.5.exe`를 내려받아 실행합니다. 설치 파일을 수동으로 실행할 때는 트레이 메뉴의 **종료**로 실행 중인 앱을 닫으세요.
+[1.1.6 릴리스](https://github.com/SCOTT0318/LumaDock/releases/tag/v1.1.6)에서 `LumaDock-1.1.6.exe`를 내려받아 실행합니다. 설치 파일을 수동으로 실행할 때는 트레이 메뉴의 **종료**로 실행 중인 앱을 닫으세요.
 
 - 기본 위치: `C:\LumaDock`
 - 다른 부모 폴더 선택 시 그 아래 `LumaDock`을 만들어 설치합니다. 예: `D:\Apps` → `D:\Apps\LumaDock`
